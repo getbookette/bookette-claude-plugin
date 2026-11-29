@@ -1,119 +1,48 @@
 /**
- * Gate the books run outputs in <workspace>/out.
+ * Gate a books run's out/ files before import (SKILL.md step 8), each failure a typed code:
  *
- * The checks, per SKILL.md step 8, each reported with a typed code:
+ * 1. `identifier`: no out/ line is shaped like an individual TIN, and no question, finding or
+ *    summary string carries an identifier or URL shape; names the file/line or field path only.
+ * 2. `policy`: no model-written string carries rules/policy.md's banned words, save a name copied
+ *    as its document prints it (0011's 2026-10-13 amendment), and no question, finding or summary
+ *    string carries a money figure (0104 item 3); names the path.
+ * 3. `schema`: the workflow's files carry the shapes SKILL.md documents, and this batch's
+ *    documents.json covers its inbox; question keys and effects are the catalog's, and every
+ *    `entity_register` option is one the confirmation's applier would accept (0123, #907 part B).
+ * 4. `invariant`: incremental additions sort past the digest's highest id; every change names a
+ *    digest id, carries its baseline, and is armed by an answer or a batch document - never, for
+ *    a vendor, date or amount, the line's own re-read (`reread_is_a_finding`, #984); web values
+ *    apply where the rules do not, inside their period, and contradict no confirmed record
+ *    without an answer.
+ * 5. `schema`: a product-shaped workspace may name a document only by a spelling its staging
+ *    carried; where originals are staged, a booked row names its inbox path
+ *    (`source_file_not_inbox_path`, #1558).
+ * 6. `invariant`: an addition booked from a hinted reading keeps the hinted entity or none,
+ *    unless the person answered for that place (`hint_entity_mismatch`, #900).
+ * 7. `invariant`: the run's trips, found places, trip edits and travel home hold their contract
+ *    (trip_gates.ts names each gate; #1068, 0132).
+ * 8. `invariant`: a run that stages waiting_lines.json asks about or moves at least one line no
+ *    live answer cites, unless no placement question may take those lines and an
+ *    `entity_unestablished` finding cites them (`waiting_lines_unasked`, #1249, #1257).
+ * 9. `invariant`: a live placement or register answer's cited lines land where the answer put
+ *    them (`answer_unapplied`, #1257, #1384, #1537).
+ * 10. `schema`/`invariant`: a stored placement rides only a `sort_then_show` run, never a key
+ *    already asked, only an `open_` question's first option, and only on this run's additions
+ *    (`placed_question`, #1384, 0150).
+ * 11. `invariant`: a meal or travel-line expense with no place, trip or trip-attached receipt is
+ *    asked about or, while the run asks its cap or no place is staged, waits under an
+ *    `entity_unestablished` finding (`travel_line_unasked`, #1563, 0160).
+ * 12. `invariant`/`schema`: no placement without a pointer tying its lines to a staged place
+ *    (`placement_unpointed`, `placement_pointer_malformed`, `placement_pointer_unquoted`,
+ *    `places_unwritten`, `places_malformed`; #1591, #1628).
+ * 13. `invariant`: a typed reading's lines, donations, home costs and payments match the person's
+ *    typed total and date, and carry the vendor or payer they typed where the kind carries a
+ *    name (`typed_*_unmatched`); one leaving its vendor or date not given is cited by a note
+ *    (`typed_reading_unstated`; #1766, #1791).
+ * 14. `schema`/`invariant`: a statement's listing titles book only to the staged rental they print,
+ *    unless the person chose another place (`listing_title_*`, `listing_titles_mixed`; 0191).
  *
- * 1. Identifiers (`identifier`): no line in any out file is shaped like an
- *    individual TIN, and no question or finding string carries an identifier or
- *    URL shape. Reports file/line or field paths only, never the matched value.
- * 2. Policy (`policy`): no question prompt, option label, cite or finding
- *    message carries a word from rules/policy.md's list, nor does any other
- *    model-written string an importer keeps (issue #1035) - every string and
- *    key of a ledger line, a contribution, a home cost and a tax payment but
- *    its files, dates and amounts, a change's new value, a document's notes,
- *    and what the resolved profile adds - save a name copied as the document
- *    prints it (a vendor, a payer, an organization, an entity's name; decision
- *    record 0011's 2026-10-13 amendment); or a finding message carries a money
- *    figure (11.13; ADR 0104 item 3). Names the path, never the word or the
- *    figure.
- * 3. Schema (`schema`): the files the workflow requires exist with the shape
- *    SKILL.md contracts - lists of objects carrying the documented keys,
- *    objects where an object is documented, every ledger status one of the
- *    three words the skill's ledger-status module exports - and this batch's
- *    coverage: every
- *    unique inbox document has a documents.json entry, and every entry names a
- *    document in this batch's inbox/. A question key must be in the skill's
- *    question_catalog.json, and every option a string id and a typed effect the
- *    key allows. profile.resolved.json's trips carry the shapes the import
- *    gate holds: an entry object with a non-empty name, one entity string, a
- *    non-empty segments list of dated locations that yield a locality, and no
- *    repeated trip or entity key or trip name. Every `entity_register` option
- *    is one the confirmation's applier would accept (0123, issue #907 part B):
- *    its name and share pass the declaration's validator, its schedule is its
- *    kind's, its name folds onto no staged entity's and no other option's under
- *    another key, and no second question offers its key.
- * 4. Contract (`invariant`): on an incremental run (confirmed/summaries.json
- *    exists) out/ledger.json holds only additions sorting past the highest
- *    id the digest carries, confirmed `items` and `held` rows alike; every ledger_changes.json entry names a digest id, carries
- *    the confirmed baseline where the digest has one, and is armed by an
- *    answer or a batch document - never, for a vendor, date or amount, by the
- *    document the changed item's own source_file names, since a re-read of
- *    the line's own document is a finding (`reread_is_a_finding`, issue #984); every web_values.json entry is well formed,
- *    addresses a key the rules data does not carry, applies inside its own
- *    effective period, and does not contradict the confirmed record without
- *    an answer key; every `applies_to` `trip:<key>` names a trip in
- *    profile.resolved.json; and, when profile.json stages entities, every
- *    resolved entity is one it stages by key or by name, since a run never
- *    adds one.
- * 5. Originals (`schema`, task 11.9): a workspace whose staging carries no
- *    originals - no `inbox/` holding files, every `extractions/*.json` stem a
- *    `doc_<id>` token, the product bundle's shape - may name a document only
- *    by a name its staging carried. An output reference to an `inbox/...`
- *    path that is neither a batch name (by basename or basename minus one
- *    extension) nor a `source_file` the confirmed digest handed the run is
- *    the fingerprint of a run that saw an original. Every structured
- *    reference is scanned: the ledger's and donations' `source_file`, the
- *    inventory's `file` and `duplicate_of`, the documents' `file` and
- *    `near_duplicate_of` status, a change's arming `source_file` and
- *    `source_file` `to`, and the questions' and findings' `cites`. Dormant
- *    wherever originals are staged: the eval path and the inbox-carrying
- *    recorded corpora keep their contract. There, the converse holds: a
- *    booked row names an original by its inbox path, never its
- *    reading's stem (`source_file_not_inbox_path`, issue #1558).
- * 6. Upload hint (`invariant`, issue #900): a ledger addition booked from a
- *    reading whose file carries a code-built `hint_entity` carries that entity
- *    or none, unless its `answer_keys` names an answer in which the person
- *    chose that place. A document that names another of the person's places is left
- *    unassigned and asked about (SKILL.md step 3), never booked there silently.
- *    The problem is `hint_entity_mismatch`, naming the item's index and the
- *    reading's file, never an entity.
- * 7. Trips (`invariant`, issue #1068, decision record 0132): the trips the run records from the
- *    documents, the trips a found place carries, the person's trip edits and the travel home
- *    hold their contract (trip_gates.ts names each gate).
- * 8. Sort request (`invariant`, issue #1249): a run that stages `waiting_lines.json` acts on at
- *    least one of its lines no live placement, register or `pass_through` answer cites (issue
- *    #1257) - a question cites it, or
- *    its document without its lines, or a ledger change moves it to a place - unless every such
- *    line is trip- or vehicle-tied, or a travel line no trip ties (issue #1257), and an
- *    `entity_unestablished` finding cites it. The problem is `waiting_lines_unasked`, naming the
- *    count only.
- * 9. Answers applied (`invariant`, issue #1257): a live placement or register answer whose option
- *    places lines on an entity leaves no cited line unassigned in the digest without this run's
- *    `entity` change, except where reference/steps/5-apply.md defers the move
- *    (`answerUnappliedProblems` names each case); and an answer to a stored placement that moved its
- *    lines elsewhere, or un-placed them, is written onto each cited line (issue #1384); on a rebuild
- *    whose answers the importer pairs with its lines, each such line sits where its answer put it
- *    (issue #1537); a line a later move or placement answer decides owes an earlier answer nothing
- *    (`laterWordCites`). The problem is `answer_unapplied`, naming the count only.
- * 10. Stored placements (`schema` and `invariant`, issue #1384, decision record 0150): an option
- *    marked `"placed": true` rides only a run whose `review_mode.json` stages `sort_then_show`,
- *    never a key already asked, only an `open_` placement question, only as its first option and
- *    a `ledger`/`entity` one, and only when every line the question asks about is this run's confirmed addition, booked on that
- *    option's place, tied to no trip or vehicle and no income line (`placedQuestionProblems`). The
- *    problems are `placed_question`, naming the item and the rule, never a line or a value.
- * 11. Travel lines asked (`invariant`, issue #1563, decision record 0160): a meal or travel-line
- *    expense this run books with no place, no trip and no receipt attached to a trip is cited by a
- *    question or a live placement answer, or waits under an `entity_unestablished` finding while the
- *    run asks its cap or no place is staged (`travelLinesUnaskedProblems`). The problem is
- *    `travel_line_unasked`, naming the count only.
- * 12. No placement without a pointer (`invariant`, issues #1591 and #1628): a placement question
- *    carrying no trip that cites a line no pointer ties to a staged place, or whose recommended or
- *    placed option books its lines on a place no pointer of theirs names, is refused, and so is a
- *    placed option beside a pointer to another place (`unpointedPlacementProblems`,
- *    scripts/placement_pointer.ts). A pointer is a staged fact code finds, or a quote the agent
- *    writes on the option, `{document|note|answer, quote}`, found verbatim in that source and
- *    tied to the place by out/places.json's standard address or a shared word. The problems are
- *    `placement_unpointed`, naming the count only; `placement_pointer_malformed` and
- *    `placement_pointer_unquoted` (`schema`), naming the question and option indices; and
- *    `places_unwritten` and `places_malformed` (`schema`) for out/places.json, naming counts.
- * 13. Typed readings (`invariant`, issue #1766): what a run takes from a reading the person typed
- *    (its pages' code-built `typed_by_person`) - ledger lines, donations, home costs, the payments
- *    it evidences - adds up to their typed total
- *    (`typed_total_unmatched`), and one leaving its vendor or date not given is cited by a note
- *    (`typed_reading_unstated`); both name the reading's file, never a figure.
- *
- * Exits 1 on any problem. Problems name files, keys, indices and shapes,
- * never content values.
+ * Exits 1 on any problem. Problems name files, keys, indices and shapes, never content values.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -174,7 +103,12 @@ import {
   scheduleOfKind,
   validateDeclaredEntity,
 } from '../declared-entity';
-import { documentStatus, isYearForm } from '../document-status';
+import {
+  documentStatus,
+  isIncomeDocument,
+  isYearForm,
+  NEAR_DUPLICATE_STATUS_PREFIX,
+} from '../document-status';
 import { findingKindOf } from '../finding-kinds';
 import { RUN_SUMMARY_FILE, RUN_SUMMARY_MAX_LENGTH, runSummaryOf } from '../run-summary';
 import { ledgerItemStatus } from '../ledger-status';
@@ -216,6 +150,20 @@ import {
 } from './question_keys';
 import { assignLedgerIds, idNumber, knownLedgerIds, ledgerHighWater } from '../ledger-ids';
 import {
+  citesUnknownLedgerId,
+  entityFieldProblem,
+  findingMessageProblem,
+  ledgerChangeValueProblem,
+  ledgerItemShapeProblem,
+  urlIdentifierReason,
+  vehicleDescriptionProblem,
+  vehicleFieldProblem,
+  vehicleUseMilesProblem,
+  vehiclesUsedTogetherProblem,
+  webValueAnchorProblem,
+  webValueUnitProblem,
+} from '../write-shapes';
+import {
   placesNamed,
   statesPurchase,
   typedFigures,
@@ -231,13 +179,27 @@ import { policyFilePhrases } from '../policy-file';
 import { bannedPolicyPhrases, lineCarriesIndividualTin } from '../scan';
 import { ASSET_KINDS, assetKindOf } from '../capital-costs';
 import { VEHICLE_METHODS } from '../vehicle-methods';
+import { vehiclePlaces } from '../abacus/vehicles';
+import { VEHICLE_COUNT_FIELDS, VEHICLE_COUNT_MAX } from '../effects';
+import { recordedEquipmentShareOf } from '../profile-facts';
 import { waitingLineIds } from '../waiting-lines';
 import { reviewModeOf } from '../review-mode';
-import { withRecordedFacts } from './profile';
+import {
+  assetRegisterAnswersOf,
+  matchBusinessUseShares,
+  matchRecordedAssetFact,
+  registerAnswersFor,
+  stagedFoundEquipmentTest,
+  stagedSaleDayOf,
+  wholePercentOf,
+  withRecordedFacts,
+} from './profile';
+import { vehicleLogFills, vehicleLogProblems } from './vehicle_logs';
 import { HOME_COST_KINDS, HOME_COST_USES } from '../home-office';
 import { atMostTwoDecimals, homeAreaWithinColumn, loadHomeOfficeReadings } from './home_office';
 import { loadTaxPaymentsResolution, readTaxPayments } from './tax_payments';
 import { absoluteCents, isoDate, readingNameOf, sameDocument, stemOf } from './inventory';
+import { quotedIn } from '../verbatim-quote';
 import { readCsvText } from '../sheet-text';
 import {
   EXPORT_ROW_DISPOSITIONS,
@@ -247,7 +209,17 @@ import {
 } from '../export-rows';
 import { exportTableOf, hasDatedRecord, readExportTable, sheetRecords } from '../export-table';
 import {
+  anchorKeyOf,
+  anchorsTitle,
+  printedTitleKeys,
+  printsTitle,
+  titleKeyOf,
+} from '../listing-titles';
+import {
   computeStatementFigures,
+  loadStatementDocuments,
+  matchStatementDocument,
+  statementListingTitles,
   statementBlockOf,
   statementDocumentOf,
 } from '../platform-statements';
@@ -316,9 +288,6 @@ const CHANGEABLE_FIELDS = [
 ];
 const BASELINE_FIELDS = ['amount', 'date', 'vendor', 'source_file'];
 
-// One web value: the rules data's own address of one scalar field, its
-// citation, the value, the period the source states, what it applies to, and
-// the answers that may change it.
 export const WEB_VALUE_KEYS = [
   'key',
   'url',
@@ -348,10 +317,7 @@ const DIGEST_KEYS = [
 ];
 const DIGEST_SCHEDULES = ['C', 'E', 'K1'];
 
-// What the workflow must produce: JSON lists of objects, JSON objects, and the two
-// files with per-item key contracts. questions.json may be absent (a run can end
-// with no open questions) but is a list when present; donations.json may be absent
-// (a run can end with nothing listed) and is a list of documented entries when present.
+// questions.json and donations.json may be absent, but are lists when present.
 const REQUIRED_LISTS = ['findings.json'];
 const REQUIRED_OBJECTS = ['inventory.json', 'profile.resolved.json', 'books.json'];
 const REQUIRED_DOCUMENTS = 'documents.json';
@@ -500,17 +466,12 @@ function unstorableAdvice(text: string): string | null {
 }
 
 /**
- * Postgres cannot store every string a JSON file can carry, and the importer stores the model's
- * strings and object keys from the out/ JSON files, so one of them would pass every other gate and
- * fail the import transaction with a driver error. Two of those errors were observed by the gate's
- * mutation check: a NUL in a text column is `invalid byte sequence for encoding "UTF8": 0x00`, and
- * a lone surrogate escape in jsonb is `invalid input syntax for type json`; the db suite pins the
- * third, a NUL in jsonb refused with SQLSTATE 22021 (`database.spec.ts`).
- * Both are refused here, where the sandbox and the importer's re-check both run. A raw NUL byte
- * makes the file unparseable, so it is named by file; an escaped one (`\u0000`) or a lone surrogate
- * is found in the parsed value, in a string or an object key, and named by file and item path
- * (walkStrings' path, with identifier-shaped or unstorable keys masked). Problems never carry the
- * string.
+ * Postgres cannot store every string a JSON file can carry, and the importer stores these strings
+ * and object keys, so one would fail the import transaction with a driver error: a raw or escaped
+ * NUL, or a surrogate left unpaired (the db suite pins the jsonb NUL, `database.spec.ts`). Each is
+ * refused here, where the sandbox and the importer's re-check both run: a raw NUL by file, an
+ * escaped NUL or lone surrogate by file and item path (with identifier-shaped or unstorable keys
+ * masked). Problems never carry the string.
  */
 function nulProblems(workspace: string): Problem[] {
   const problems: Problem[] = [];
@@ -730,28 +691,22 @@ function knownCurrencies(rules: YearRules): Set<string> {
 export const TAX_PAYMENT_OUTSIDE_YEAR = 'tax_payment_outside_year';
 
 /**
- * The per-payment contract for an out/tax_payments.json staging (issue #110): the same
- * shape donations.json gets, plus the cross-file invariants. A ledger line whose
- * `source_file` is a document a staged payment names - its `payment_source` or its
- * `bill_source` (issue #770) - would book the tax twice, so it is refused - and so is a staged
- * payment whose document a source_file change's `to` names, the same citation once the change
- * applies and the arm that arms the carry-forward's escape. The parcel resolution runs here as it runs in build_books: a payment whose
- * parcel no profile entity claims, or whose receiving entity books no Schedule C or E lines,
- * must carry an `entity_unestablished` finding - the accountant's open item - and a payment
- * naming a covered parcel its own parcel list does not carry is refused as a staging error.
- * The carry-forward is checked, not trusted. An absent file is silence (issue #980): the
- * importer keeps every stored payment and the build computes from confirmed/tax_payments.json
- * through `readTaxPayments`, so nothing is dropped - except that a confirmed payment whose payment
- * evidence or bill a ledger line now cites would be recorded twice, so that silence is refused.
- * A present file is the complete set the build computes from, so every payment
- * confirmed/tax_payments.json carries must come back in it - the importer upserts by
- * payment_source and keeps the rows the output omits, which is why the gate exists - unless the
- * payment's document has moved to the ledger, the one correction path a ledger-citing line
- * opens. Only the payment evidence arms that escape, never the bill (issue #770): installments
- * share one bill, so a line citing it would otherwise drop every installment on it while the
- * importer keeps their stored rows. A line citing a confirmed payment's bill is refused both
- * ways, and the line is what goes. And a document cannot feed both a home cost and a payment,
- * staged or kept by silence: the overlap is refused as a double record.
+ * The per-payment contract for out/tax_payments.json (#110), donations.json's shape plus the
+ * cross-file invariants. A ledger line citing a payment's document - its payment_source or its
+ * bill_source (#770) - would book the tax twice, so it is refused, and so is a staged payment a
+ * source_file change's `to` names. The parcel resolution runs as build_books runs it: an
+ * unclaimed parcel, or a receiving entity off Schedules C and E, owes an `entity_unestablished`
+ * finding, and a covered parcel the payment's own list does not carry is a staging error. An
+ * absent file is silence (#980): the importer writes nothing, keeps every stored payment and the
+ * build computes from confirmed/tax_payments.json, except that a confirmed payment a ledger line
+ * now cites is refused. A present file is the complete set the build computes from and the only
+ * thing the importer writes - it replaces the stored set, so a payment the output omits through
+ * the escape leaves the table with it and a later silent run has nothing to re-stage (#1236) -
+ * so every confirmed payment returns unless a line cites its payment_source, never its bill
+ * (#770), since
+ * one bill carries every installment and a line citing it would drop them all; a line citing a
+ * confirmed payment's bill is refused both ways, and the line is what goes. A document cannot
+ * feed both a home cost and a payment, staged or kept by silence.
  */
 function taxPaymentsProblems(workspace: string, skillDir: string, rules: YearRules): Problem[] {
   const out = join(workspace, 'out');
@@ -910,21 +865,20 @@ function taxPaymentsProblems(workspace: string, skillDir: string, rules: YearRul
       );
     }
   }
-  // The carry-forward over a present file, by the exact payment_source spelling: the importer
-  // upserts each staged
-  // payment by that string and keeps the rows the output omits, so a folded match (confirmed
-  // `doc_12` against staged `inbox/doc_12.pdf`) would stage a re-spelled duplicate beside the
-  // stored row and book the tax twice on the next run. Run-bundle stages the confirmed file
-  // verbatim from the stored rows, so re-staging the carried spelling verbatim always passes,
+  // The carry-forward over a present file, by the exact payment_source spelling: a written file
+  // is the complete set and the importer replaces the workspace's rows with it, so a folded match
+  // (confirmed `doc_12` against staged `inbox/doc_12.pdf`) would stage a re-spelled duplicate
+  // beside the stored row and book the tax twice on the next run. Run-bundle stages the confirmed
+  // file verbatim from the stored rows, so re-staging the carried spelling verbatim always passes,
   // and the refusal names the missing item. The one escape is the correction path: a ledger
   // line now citing the payment's evidence (its payment_source). A confirmed payment mis-staged on the home's bill
-  // can move to the ledger as a home cost's citing line, and the importer upserts and never
-  // deletes payment rows while no product path retires one, so without the escape the
-  // mis-staging would be permanent. A staged payment beside a citing line is still refused by
+  // can move to the ledger as a home cost's citing line, and the importer retires the dropped row
+  // with the written file (issue #1236), so once the escape has run a later silent run has
+  // nothing to re-stage and nothing to refuse. A staged payment beside a citing line is still refused by
   // the not-twice walk below, so the escape books the tax exactly once. The bill never arms it
-  // (issue #770): one bill carries every installment, and the importer keeps the stored row of
-  // a payment the output omits, so a line citing the bill would lose each installment from the
-  // books while keeping the wrong line.
+  // (issue #770): one bill carries every installment, and the written file replaces the stored
+  // rows, so a line citing the bill would drop every installment from the books while keeping
+  // the wrong line.
   //
   // An absent file is silence (issue #980): the importer writes nothing and keeps every stored
   // row, and the build computes from the confirmed payments, so the walk has nothing to check -
@@ -1067,20 +1021,17 @@ function resolvedProfileOf(workspace: string, skillDir: string): Json | null {
 }
 
 /**
- * The home-office areas the profile records (issue #661): a present `home_office` is an object
- * carrying both `office_sq_ft` and `home_sq_ft` explicitly, each a positive decimal string of at
- * most two places or null, with the office no larger than the home, and only on a Schedule C
- * entity. The build therefore computes from exactly the pair the importer will store.
- *
- * It judges the importer's merged state (issue #766): the resolved profile with the recorded
- * facts overlaid, against the staged `profile.json` (the register with the recorded facts
- * overlaid, so a holder that is only a fact counts, which the importer's gate alone would miss). A resolved entry
- * overrides the staged pair of the entity it resolves to (`ent_<id>` key first, then name, as the
- * importer resolves a row); the workspace holds one office, and an entry that omits the pair
- * keeps the office the register records on it (issue #910: silence keeps the stored areas, which
- * Abacus reads through `loadProfile`'s overlay), while a resolved profile that drops the holding
- * entity itself is refused. The "more than one" and "carry that entity" refusals are
- * `invariant`, the importer's own code, and name the entry; no message names an area.
+ * The home-office areas the profile records (#661): a present `home_office` carries both
+ * `office_sq_ft` and `home_sq_ft`, each a positive decimal string of at most two places or null,
+ * the office no larger than the home, only on a Schedule C entity, so the build computes from
+ * exactly the pair the importer will store. It judges the importer's merged state (#766): the
+ * resolved profile with recorded facts overlaid, against the staged `profile.json` with its facts
+ * overlaid, so a holder that is only a fact counts, which the importer's gate alone would miss. A
+ * resolved entry overrides the staged pair of the entity it resolves to (key first, then name, as
+ * the importer resolves a row); the workspace holds one office, an entry that omits the pair keeps
+ * the stored areas (#910), and a profile that drops the holding entity is refused. The "more than
+ * one" and "carry that entity" refusals are `invariant`, the importer's own code, and name the
+ * entry; the shape refusals are `schema`. No message names an area.
  */
 function profileHomeOfficeProblems(workspace: string, skillDir: string): Problem[] {
   const profile = resolvedProfileOf(workspace, skillDir);
@@ -1093,7 +1044,7 @@ function profileHomeOfficeProblems(workspace: string, skillDir: string): Problem
     const match = typeof key === 'string' ? /^ent_(\d+)$/.exec(key) : null;
     return match === null ? null : Number(match[1]);
   };
-  // The staged entity (by index) a resolved entry lands on, or null for a new entity.
+  // Null for a resolved entry that lands on a new entity.
   const resolveStaged = (entry: Json): number | null => {
     const id = idOf(entry.key);
     if (id !== null) {
@@ -1231,16 +1182,14 @@ function stagedEntitiesOf(workspace: string): Json[] {
 }
 
 /**
- * The staged fixed-asset register carried forward (issue #898, decision record 0116 amendment):
- * every asset `profile.json` stages on an entity (a register row, such as a property's declared
- * purchase) must still appear on that entity's resolved entry under its staged description, once
- * per staged occurrence, so a run can neither drop the person's declared purchase nor rename it
- * away from the register row the report joins it to. A resolved entry lands on a staged entity
- * by its key first, then by its name, as the importer resolves a row. An asset the run adds is
- * never refused here: a second asset for the same purchase cannot be told from furnishings or an
- * improvement placed in service the same day, so that rule stays with the skill. `invariant`, the
- * code of the home office's own carry-forward refusal; a message names the staged entry and asset
- * by index and never a description.
+ * The staged fixed-asset register carried forward (#898, 0116 amendment): every asset
+ * `profile.json` stages on an entity must still appear on that entity's resolved entry under its
+ * staged description, once per staged occurrence, so a run cannot drop or rename the person's
+ * declared purchase away from the register row the report joins it to. A resolved entry lands on
+ * a staged entity by key first, then by name. An asset the run adds is never refused here: a
+ * second asset for the same purchase cannot be told from furnishings or an improvement placed in
+ * service the same day, so that rule stays with the skill. `invariant`; names the staged entry
+ * and asset by index, never a description.
  */
 function stagedAssetsCarriedProblems(workspace: string, skillDir: string): Problem[] {
   const profile = resolvedProfileOf(workspace, skillDir);
@@ -1318,6 +1267,172 @@ function stagedAssetsCarriedProblems(workspace: string, skillDir: string): Probl
   return problems;
 }
 
+/** A profile with every entity asset's `business_use_pct` cut out; positions kept. */
+function withoutShares(profile: Json): Json {
+  if (!Array.isArray(profile.entities)) return profile;
+  return {
+    ...profile,
+    entities: (profile.entities as unknown[]).map((entry) => {
+      const record = recordOf(entry);
+      if (record === null || !Array.isArray(record.assets)) return entry;
+      return {
+        ...record,
+        assets: (record.assets as unknown[]).map((asset) => {
+          const fields = recordOf(asset);
+          return fields === null
+            ? asset
+            : Object.fromEntries(
+                Object.entries(fields).filter(([key]) => key !== 'business_use_pct'),
+              );
+        }),
+      };
+    }),
+  };
+}
+
+/**
+ * The person's recorded business-use share (#1950) is theirs alone. A staged asset is identified
+ * by description, placed-in-service day and cost basis together (`matchBusinessUseShares`): each
+ * share-carrying staged asset needs exactly one resolved asset of the same entity with that
+ * identity, so the share cannot be shed by editing the day or the cost, nor move to an asset the
+ * run added; any other resolved asset states no share, and a share stated is a whole percent from
+ * 1 to 100 in a form Abacus reads. The
+ * one other share admitted is the one the person's `equipment_business_use` fact lays on an asset
+ * the books found. A model-chosen personal-use share would move a booked figure (invariant 5).
+ * Names indexes only, never a value.
+ */
+function businessUseShareProblems(workspace: string, skillDir: string): Problem[] {
+  const profile = resolvedProfileOf(workspace, skillDir);
+  if (profile === null) return [];
+  const objects = (value: unknown): Json[] =>
+    Array.isArray(value)
+      ? value.filter(
+          (item): item is Json => typeof item === 'object' && item !== null && !Array.isArray(item),
+        )
+      : [];
+  // The shares the person's facts alone lay, by entry and asset index of the same filtered lists.
+  const raw = loadJson(join(workspace, 'out', 'profile.resolved.json')) as Json;
+  const factShares = objects(
+    withRecordedFacts(withoutShares(raw), workspace, skillDir).entities,
+  ).map((entry) => objects(entry.assets).map((asset) => asset.business_use_pct));
+  const stated = (asset: Json): boolean =>
+    asset.business_use_pct !== undefined && asset.business_use_pct !== null;
+  const stagedEntities = stagedEntitiesOf(workspace);
+  const registerAnswers = assetRegisterAnswersOf(workspace);
+  const problems: Problem[] = [];
+  const refuse = (where: string, why: string): void => {
+    problems.push(
+      problem(
+        'invariant',
+        `profile.resolved.json ${where} ${why}; the business_use_pct is the person's recorded share, so carry the staged asset forward with its description, placed_in_service and cost_basis and its share unchanged (or the share left out), and write no share on any other asset`,
+      ),
+    );
+  };
+  for (const [index, asset] of objects(profile.assets).entries()) {
+    if (stated(asset))
+      refuse(`asset ${String(index)}`, 'states a business_use_pct no staged asset carries');
+  }
+  for (const [entryIndex, entry] of objects(profile.entities).entries()) {
+    const source =
+      stagedEntities.find(
+        (candidate) => typeof entry.key === 'string' && candidate.key === entry.key,
+      ) ??
+      stagedEntities.find(
+        (candidate) => typeof entry.name === 'string' && candidate.name === entry.name,
+      );
+    const resolvedAssets = objects(entry.assets);
+    const { lend, unmatched } = matchBusinessUseShares(
+      objects(source?.assets),
+      resolvedAssets,
+      registerAnswersFor(registerAnswers, source),
+      typedPurchaseVoucher(workspace, skillDir, entry),
+    );
+    for (const { stagedIndex, why } of unmatched) {
+      refuse(
+        `entity entry ${String(entryIndex)}`,
+        `does not carry staged asset ${String(stagedIndex)} exactly once under its staged description, placed_in_service and cost_basis (${why})`,
+      );
+    }
+    for (const [assetIndex, asset] of resolvedAssets.entries()) {
+      if (!stated(asset)) continue;
+      const share = wholePercentOf(asset.business_use_pct);
+      const where = `entity entry ${String(entryIndex)} asset ${String(assetIndex)}`;
+      if (share === null)
+        refuse(where, 'states a business_use_pct that is not a whole percent from 1 to 100');
+      else if (lend.get(assetIndex) !== share && factShares[entryIndex]?.[assetIndex] !== share)
+        refuse(where, 'states a business_use_pct no staged asset of that identity carries');
+    }
+  }
+  return problems;
+}
+
+/**
+ * A staged asset's `disposed_on` is the person's recorded sale day only when the run bundle marks
+ * it in `person_recorded`; the personal tool stages no such list, since its agent's earlier
+ * resolved profile is what gets staged. A marked day is carried unchanged on the asset
+ * `matchRecordedAssetFact` pairs it with, its day and cost changing only by the person's own
+ * `asset_register` answer: a dropped or changed day would book depreciation the sale ended. A
+ * resolved asset's own `person_recorded` is ignored, as the schema gate ignores any unknown asset
+ * key. An asset the run adds may state a sale day, and an answer placing a marked asset in service
+ * after its sale day is refused here, where Abacus would error. Names indexes only, never a value.
+ */
+function personRecordedAssetFactProblems(workspace: string, skillDir: string): Problem[] {
+  const profile = resolvedProfileOf(workspace, skillDir);
+  if (profile === null) return [];
+  const objects = (value: unknown): Json[] =>
+    Array.isArray(value)
+      ? value.filter(
+          (item): item is Json => typeof item === 'object' && item !== null && !Array.isArray(item),
+        )
+      : [];
+  const stagedEntities = stagedEntitiesOf(workspace);
+  const registerAnswers = assetRegisterAnswersOf(workspace);
+  const problems: Problem[] = [];
+  const refuse = (
+    where: string,
+    why: string,
+    fix = `the disposed_on is the person's recorded fact, so carry the staged asset forward with its description and its disposed_on unchanged, its placed_in_service and cost_basis changing only by the person's asset_register or typed purchase answer`,
+  ): void => {
+    problems.push(problem('invariant', `profile.resolved.json ${where} ${why}; ${fix}`));
+  };
+  for (const [entryIndex, entry] of objects(profile.entities).entries()) {
+    const source =
+      stagedEntities.find(
+        (candidate) => typeof entry.key === 'string' && candidate.key === entry.key,
+      ) ??
+      stagedEntities.find(
+        (candidate) => typeof entry.name === 'string' && candidate.name === entry.name,
+      );
+    const resolvedAssets = objects(entry.assets);
+    const { lend, unmatched } = matchRecordedAssetFact(
+      objects(source?.assets),
+      resolvedAssets,
+      stagedSaleDayOf,
+      registerAnswersFor(registerAnswers, source),
+      typedPurchaseVoucher(workspace, skillDir, entry),
+    );
+    for (const { stagedIndex, why } of unmatched) {
+      refuse(
+        `entity entry ${String(entryIndex)}`,
+        `does not carry staged asset ${String(stagedIndex)} exactly once under its staged description, placed_in_service and cost_basis (${why})`,
+      );
+    }
+    for (const [assetIndex, soldOn] of lend) {
+      const where = `entity entry ${String(entryIndex)} asset ${String(assetIndex)}`;
+      const asset = resolvedAssets[assetIndex];
+      if (asset?.disposed_on !== soldOn)
+        refuse(where, 'drops or changes the disposed_on of its staged asset');
+      else if (typeof asset.placed_in_service === 'string' && asset.placed_in_service > soldOn)
+        refuse(
+          where,
+          'is placed in service after its recorded sale day',
+          "the sale day is the person's recorded fact, so leave this asset's placed_in_service and cost_basis as staged and do not list the answer in its answer_keys",
+        );
+    }
+  }
+  return problems;
+}
+
 /**
  * An asset's register kind (issue #691) is absent, null or one of the closed words: it decides
  * whether the expensing comparison covers the asset, so a word the build cannot read must fail
@@ -1379,14 +1494,17 @@ function profileFactsHonoured(workspace: string, skillDir: string): Problem[] {
   if (staged.size === 0) return [];
   const resolved = profile as Json;
   const expected = withRecordedFacts(resolved, workspace, skillDir);
+  const isEquipment = stagedFoundEquipmentTest(workspace, skillDir);
   const problems: Problem[] = [];
-  // An entity fact names its entry; a miles fact names a use of a vehicle entry (0189), found
-  // under the vehicle that carries it and reported by that vehicle's index.
+  // An entity fact names its entry and a car's count its vehicle entry; a miles fact names a use
+  // of a vehicle entry (0189), found under the vehicle that carries it and reported by that
+  // vehicle's index.
   const entryOf = (profileValue: Json, list: string, target: string) => {
     const entries = profileValue[list];
     if (!Array.isArray(entries)) return null;
     for (const [index, entry] of (entries as (Json | null)[]).entries()) {
-      if (list === 'entities') {
+      // A car's own counts name the vehicle entry itself (`veh_<id>`).
+      if (list === 'entities' || target.startsWith('veh_')) {
         if (entry?.key === target) return { index, entry };
         continue;
       }
@@ -1401,7 +1519,7 @@ function profileFactsHonoured(workspace: string, skillDir: string): Problem[] {
     if (effect === null || effect.kind !== 'profile_fact') continue;
     const { target, fact } = effect;
     if (key !== `${PROFILE_FACT_KEY_PREFIX}${target}:${fact.field}`) continue;
-    const list = fact.field === 'miles' ? 'vehicles' : 'entities';
+    const list = fact.field === 'miles' || target.startsWith('veh_') ? 'vehicles' : 'entities';
     const have = entryOf(resolved, list, target);
     const want = entryOf(expected, list, target);
     if (have === null || want === null) continue;
@@ -1446,8 +1564,34 @@ function profileFactsHonoured(workspace: string, skillDir: string): Problem[] {
             sameNumber(got.business_miles, wanted.business_miles));
         break;
       }
+      case 'opening_inventory':
+      case 'closing_inventory':
+        // Held to staged or recorded by `inventoryFactsHonoured`, which reads the `_cents` keys.
+        break;
+      case 'equipment_business_use': {
+        // Each asset the list names omits a share or carries the person's.
+        const gotAssets = Array.isArray(got.assets) ? (got.assets as unknown[]) : [];
+        const wantedAssets = Array.isArray(wanted.assets) ? (wanted.assets as unknown[]) : [];
+        agrees = gotAssets.every((asset, index) => {
+          if (typeof asset !== 'object' || asset === null || Array.isArray(asset)) return true;
+          const pct = recordedEquipmentShareOf(asset as Json, fact.shares, isEquipment);
+          const mine = (asset as Json).business_use_pct;
+          return (
+            pct === undefined ||
+            mine === undefined ||
+            mine === null ||
+            sameNumber(mine, (wantedAssets[index] as Json | undefined)?.business_use_pct)
+          );
+        });
+        break;
+      }
       default:
-        agrees = got[fact.field] === undefined || sameNumber(got[fact.field], wanted[fact.field]);
+        // A car's count the person cleared is a null the entry may copy (issue #1942).
+        agrees =
+          got[fact.field] === undefined ||
+          (wanted[fact.field] === null
+            ? got[fact.field] === null
+            : sameNumber(got[fact.field], wanted[fact.field]));
     }
     if (!agrees) {
       problems.push(
@@ -1456,6 +1600,63 @@ function profileFactsHonoured(workspace: string, skillDir: string): Problem[] {
           `profile.resolved.json ${list === 'vehicles' ? 'vehicle' : 'entity'} entry ${String(have.index)} field ${fact.field} differs from the fact the person recorded under its profile_fact: key; keep the recorded value and write the finding the fact calls for`,
         ),
       );
+    }
+  }
+  return problems;
+}
+
+/** The inventory fields (issue #1951): the person's own figures, never the agent's. */
+const INVENTORY_FIELDS = ['opening_inventory_cents', 'closing_inventory_cents'] as const;
+
+/**
+ * An inventory figure the agent wrote (issue #1951, invariants 5 and 6): the two figures are the
+ * person's own, staged from the register or recorded under a `profile_fact:` key, so a resolved
+ * entry may omit one or carry the staged or the recorded value and nothing else. The message
+ * names the entry and the field and never a value.
+ */
+function inventoryFactsHonoured(workspace: string, skillDir: string): Problem[] {
+  const raw = loadJson(join(workspace, 'out', 'profile.resolved.json'));
+  const root = recordOf(raw);
+  const entries = root?.entities;
+  if (root === null || !Array.isArray(entries)) return [];
+  // The person's recorded figures alone: the overlay laid on a copy with the agent's figures cut out.
+  const bare: Json = {
+    ...root,
+    entities: (entries as unknown[]).map((entry) => {
+      return Object.fromEntries(
+        Object.entries(recordOf(entry) ?? {}).filter(
+          ([field]) => !(INVENTORY_FIELDS as readonly string[]).includes(field),
+        ),
+      );
+    }),
+  };
+  const recorded = withRecordedFacts(bare, workspace, skillDir);
+  const recordedByKey = new Map<unknown, Json>(
+    (Array.isArray(recorded.entities) ? (recorded.entities as unknown[]) : []).flatMap((entry) => {
+      const found = recordOf(entry);
+      return found === null ? [] : [[found.key, found] as [unknown, Json]];
+    }),
+  );
+  const stagedByKey = new Map<unknown, Json>(stagedEntitiesOf(workspace).map((e) => [e.key, e]));
+  const problems: Problem[] = [];
+  for (const [index, entry] of (entries as unknown[]).entries()) {
+    const written = recordOf(entry);
+    if (written === null) continue;
+    for (const field of INVENTORY_FIELDS) {
+      const value = written[field];
+      if (value === undefined) continue;
+      const allowed = [
+        stagedByKey.get(written.key)?.[field],
+        recordedByKey.get(written.key)?.[field],
+      ];
+      if (!allowed.some((figure) => figure !== undefined && figure === value)) {
+        problems.push(
+          problem(
+            'invariant',
+            `profile.resolved.json entity entry ${String(index)} field ${field} is not the figure the person stated; it is theirs alone, so omit it and carry nothing forward`,
+          ),
+        );
+      }
     }
   }
   return problems;
@@ -1475,10 +1676,8 @@ function listOf(value: unknown): unknown[] {
   return Array.isArray(value) ? (value as unknown[]) : [];
 }
 
-/** The two documents a tax payment names: its payment evidence and its bill. */
 const PAYMENT_DOCUMENT_FIELDS = ['payment_source', 'bill_source'] as const;
 
-/** A payment's named document in `field`, or null when the field is no non-empty string. */
 function namedDocument(
   entry: Json,
   field: (typeof PAYMENT_DOCUMENT_FIELDS)[number],
@@ -1497,9 +1696,6 @@ function paymentDocumentKeys(raw: unknown): string[] {
   });
 }
 
-/** The documents a ledger line cites now, by surface and as document keys: each out/ledger.json
- *  item's `source_file` by item index (null when it names none), the confirmed digest's items and
- *  held rows, and the `to` of a ledger_changes source_file change. */
 type LedgerCitations = {
   readonly ledger: readonly (string | null)[];
   readonly digest: ReadonlySet<string>;
@@ -1531,26 +1727,19 @@ function citedKeysOf(citations: LedgerCitations): Set<string> {
   return cited;
 }
 
-/** The `source_file` spellings a ledger line cites now, as document keys: out/ledger.json, the
- *  confirmed digest's items and held rows, and the `to` of a ledger_changes source_file change.
- *  A home cost is never recorded on a document that feeds one of these. */
+/** A home cost is never recorded on a document a ledger line cites. */
 function ledgerCitedSources(workspace: string): Set<string> {
   return citedKeysOf(ledgerCitations(workspace));
 }
 
 /**
- * The per-cost contract for out/home_costs.json (issue #661): the same shape donations.json and
- * tax_payments.json get, the closed kind and use vocabularies, the currency set the rate tables
- * price, and no repeat of one document's kind on one date. Two cross-file invariants join it.
- * A cost whose document a ledger line cites is recorded twice, so it is refused. And the
- * carry-forward is checked, not trusted. An absent file is silence (issue #910): the importer
- * keeps the stored set and the build computes from confirmed/home_costs.json, so nothing is
- * dropped - except that a confirmed cost whose document a ledger line now cites would be recorded
- * twice, so that silence is refused and the run must write the file without it. A present file
- * is the complete set the importer replaces the stored one with, so every document the confirmed
- * staging carries must come back in it, except one a ledger line now cites - a document moved
- * to the ledger leaves the home costs. Either way the stored set is exactly the set the build
- * computed from.
+ * The per-cost contract for out/home_costs.json (#661): donations.json's shape, the closed kind
+ * and use vocabularies, the currency set the rate tables price, and no repeat of one document's
+ * kind on one date. A cost whose document a ledger line cites is refused, recorded twice. An
+ * absent file is silence (#910): the importer keeps the stored set, and the build computes from
+ * confirmed/home_costs.json, except that a confirmed cost a ledger line now cites is refused and
+ * the run writes the file without it. A present file is the complete set the importer replaces
+ * the stored one with, so every confirmed document returns except one a ledger line now cites.
  */
 function homeCostsProblems(workspace: string, rules: YearRules): Problem[] {
   const out = join(workspace, 'out');
@@ -1968,6 +2157,11 @@ function profileVehicleProblems(workspace: string, skillDir: string, rules: Year
     (Array.isArray(value) ? value : [])
       .map(recordOf)
       .filter((entry): entry is Json => entry !== null);
+  // The uses whose log miles the batch's logs no longer give, which pipeline.js build clears to a
+  // null breakdown: the one place a null `miles` is taken.
+  const clearedUses = new Set(
+    vehicleLogFills(workspace, skillDir, profile).flatMap((fill) => [...(fill?.cleared ?? [])]),
+  );
   // Each staged vehicle's uses by key, with the staged place each names.
   const stagedUses = new Map<string, Map<string, string | null>>();
   for (const staged of records(recordOf(loadJson(join(workspace, 'profile.json')))?.vehicles)) {
@@ -2013,6 +2207,7 @@ function profileVehicleProblems(workspace: string, skillDir: string, rules: Year
         ),
       );
     }
+    problems.push(...vehicleCountProblems(name, vehicle));
     const uses = vehicle.uses;
     if (!Array.isArray(uses)) {
       problems.push(problem('schema', `${name} field uses must be an array`));
@@ -2073,7 +2268,9 @@ function profileVehicleProblems(workspace: string, skillDir: string, rules: Year
           ),
         );
       }
-      problems.push(...milesBandProblems(useName, use.miles, fileBands));
+      if (!(use.miles === null && useKey !== null && clearedUses.has(useKey))) {
+        problems.push(...milesBandProblems(useName, use.miles, fileBands));
+      }
     }
   }
   return problems;
@@ -2103,6 +2300,74 @@ function stagedPlaceResolver(
       (typeof entry.name === 'string' ? staged.find((row) => row.name === entry.name) : undefined);
     return strOrNull(landed?.key);
   };
+}
+
+/**
+ * The shape problems of a car's own counts (decision record 0189): each of `total_miles`,
+ * `commuting_miles` and `personal_miles`, when stated, a whole number of miles of at most
+ * `VEHICLE_COUNT_MAX`, and the commuting and personal miles together within the total. That the
+ * places' miles fit too is the build's check, which prices them. Messages echo no value.
+ */
+function vehicleCountProblems(name: string, vehicle: Json): Problem[] {
+  const problems: Problem[] = [];
+  const counts = new Map<string, number>();
+  for (const field of VEHICLE_COUNT_FIELDS) {
+    const value = vehicle[field];
+    if (value === undefined || value === null) continue;
+    const count =
+      typeof value === 'number' ? value : isDecimalString(value) ? Number(value) : Number.NaN;
+    if (!Number.isInteger(count) || count < 0 || count > VEHICLE_COUNT_MAX) {
+      problems.push(
+        problem('schema', `${name} field ${field} must be a whole number of miles, or null`),
+      );
+      continue;
+    }
+    counts.set(field, count);
+  }
+  const total = counts.get('total_miles');
+  if (
+    total !== undefined &&
+    (counts.get('commuting_miles') ?? 0) + (counts.get('personal_miles') ?? 0) > total
+  ) {
+    problems.push(
+      problem(
+        'invariant',
+        `${name} commuting_miles and personal_miles together exceed its total_miles`,
+      ),
+    );
+  }
+  return problems;
+}
+
+/** The typed code a run is refused with when a car more than one place uses has no
+ *  `vehicle_split` finding (decision record 0189). */
+export const VEHICLE_SPLIT_FINDING = 'vehicle_split_finding';
+
+/**
+ * The open item of a car more than one place uses (decision record 0189): the places' miles are
+ * shown beside the car's and nothing is booked from a share, which is the accountant's to
+ * settle, so `findings.json` must carry a `vehicle_split` finding while the resolved profile
+ * holds such a car. The places are the uses' and the trips', as the build derives them.
+ */
+function vehicleSplitFindingProblems(workspace: string, skillDir: string): Problem[] {
+  const profile = resolvedProfileOf(workspace, skillDir);
+  if (profile === null) return [];
+  const trips = listOf(profile.trips);
+  const shared = listOf(profile.vehicles).some((raw) => {
+    const vehicle = recordOf(raw);
+    return vehicle !== null && vehiclePlaces(vehicle, trips).length > 1;
+  });
+  if (!shared) return [];
+  const written = listOf(loadJson(join(workspace, 'out', 'findings.json'))).some(
+    (raw) => recordOf(raw)?.kind === 'vehicle_split',
+  );
+  if (written) return [];
+  return [
+    problem(
+      'schema',
+      `${VEHICLE_SPLIT_FINDING}: more than one place uses a vehicle, so findings.json must carry a vehicle_split finding saying the places' miles are shown beside the vehicle's and no share is booked on a schedule line`,
+    ),
+  ];
 }
 
 /** The shape problems of one use's `miles` list against the mileage rules file's bands. */
@@ -2291,16 +2556,14 @@ function namesStagedDocument(
 }
 
 /**
- * The originals arm (task 11.9): in a product-shaped workspace - one staged without originals -
- * every structured document reference is checked against the staging, and an `inbox/...` path
- * that names neither a batch document nor a digest-handed spelling is a `schema` problem. The
- * scanned surfaces are the fields whose job is to name a document: each ledger item's
- * `source_file`; each inventory.json entry's `file` and `duplicate_of`; each documents.json
- * entry's `file` and its `near_duplicate_of:` status value; a ledger_changes.json entry's arming
+ * The originals arm (task 11.9): in a product-shaped workspace every structured document
+ * reference - each ledger, donation and home-cost `source_file`; each inventory entry's `file` and
+ * `duplicate_of`; each documents entry's `file` and `near_duplicate_of:` status; a change's arming
  * `source_file` key (an answer-armed change passes the arming gate without it) and the `to` of a
- * `source_file` change (never its `from`, which the baseline gate anchors); each donations
- * entry's `source_file`; each home cost's `source_file`; and the `cites` of questions and findings. Prose is the identifier and
- * wording scans' business. The message names the file and entry, never the matched value.
+ * `source_file` change (never its `from`, which the baseline gate anchors); and the `cites` of
+ * questions and findings - must name a batch document or a digest-handed spelling; an `inbox/...`
+ * path that names neither is a `schema` problem. Prose is the identifier and wording scans'
+ * business. The message names the file and entry, never the matched value.
  */
 function inboxReferenceProblems(workspace: string): Problem[] {
   if (!stagesNoOriginals(workspace)) return [];
@@ -2472,7 +2735,7 @@ function withoutExtension(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-/** The confirmed item digest by id; empty when confirmed/summaries.json is absent or unreadable. */
+/** Empty when confirmed/summaries.json is absent or unreadable. */
 function digestItems(workspace: string): Map<string, Json> {
   const summaries = loadJson(join(workspace, 'confirmed', 'summaries.json'));
   if (summaries === null || typeof summaries !== 'object' || Array.isArray(summaries)) {
@@ -2489,7 +2752,6 @@ function digestItems(workspace: string): Map<string, Json> {
   return digest;
 }
 
-/** The ids of the confirmed digest's held rows (`held`), or none. */
 function heldDigestIds(workspace: string): Set<string> {
   const summaries = loadJson(join(workspace, 'confirmed', 'summaries.json'));
   const ids = new Set<string>();
@@ -3343,7 +3605,7 @@ function ledgerChangesProblems(workspace: string): Problem[] {
       problems.push(
         problem(
           'invariant',
-          `ledger_changes.json entry ${String(index)} is armed by neither an answer in answers.json whose question cites it and whose option's effect covers the field, nor a document in this batch${objectToClause(entry)}`,
+          `ledger_changes.json entry ${String(index)} is armed by neither an answer in answers.json whose question cites it and whose option's effect covers the field, nor a document in this batch; name the answer_key that arms it or the batch document as source_file, or remove the entry${objectToClause(entry)}`,
         ),
       );
     }
@@ -3382,7 +3644,307 @@ function ledgerChangesProblems(workspace: string): Problem[] {
       );
     }
   }
+  problems.push(...nearDuplicateRetargetProblems(workspace, value, digest));
   return problems;
+}
+
+/** The prefix of the problem a `source_file` retarget onto a near-duplicate document gets when no
+ *  `near_duplicate` finding names both documents (issue #2046). */
+export const NEAR_DUPLICATE_UNNAMED = 'near_duplicate_retarget_unnamed';
+
+/** The prefix of the problem when the differing totals the retarget crosses are anchored by no
+ *  quoted incidental the retarget's document prints (issue #2046). */
+export const NEAR_DUPLICATE_UNANCHORED = 'near_duplicate_retarget_unanchored';
+
+/** The prefix of the problem when the line's date sits outside the retarget's document's printed
+ *  stay and, when none prints, its document-date week (issue #2046). */
+export const NEAR_DUPLICATE_UNDATED = 'near_duplicate_retarget_undated';
+
+/** The prefix of the problem when the retarget's document is marked `near_duplicate_of` a document
+ *  other than the one the retargeted line cites (issue #2046): the marked pair and the line must
+ *  agree, or the move would carry no anchor at all. */
+export const NEAR_DUPLICATE_MISMARKED = 'near_duplicate_retarget_mismarked';
+
+/**
+ * The `source_file` retarget onto a near-duplicate document (issue #2046): a change that moves a
+ * confirmed line onto a document marked `near_duplicate_of` the line's own document is the hotel
+ * folio uploaded after the card charge booked the stay, and the restated payment's anchors hold
+ * before the move is allowed. The marked pair and the retargeted line agree — a document marked
+ * against another line's document is refused, never skipped, or the move would carry no anchor at
+ * all; a `near_duplicate` finding names both documents; the document's printed total equals the
+ * line's amount, or the difference is accounted for by an incidental the finding quotes — the
+ * printed words, in quotation marks, their amount excluded (the message carries no figure, ADR
+ * 0104) — that the document prints, the quoted words' printed line carrying exactly one figure
+ * equal to the difference; and the line's date falls inside the document's printed stay, else
+ * within a week of its document date. Every other `source_file` rule (arming, baseline, re-read,
+ * one source per item) judges the retarget as before: this check adds only the near-duplicate
+ * case. Refusals name the entry and the rule, never a value.
+ */
+function nearDuplicateRetargetProblems(
+  workspace: string,
+  changes: readonly unknown[],
+  digest: ReadonlyMap<string, Json>,
+): Problem[] {
+  const problems: Problem[] = [];
+  let entries: DocumentEntry[] | null = null;
+  for (const [index, raw] of changes.entries()) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
+    const change = raw as Json;
+    if (change.field !== 'source_file') continue;
+    const to = strOrNull(change.to);
+    const id = strOrNull(change.id);
+    if (to === null || id === null) continue;
+    const confirmed = digest.get(id);
+    const from = strOrNull(confirmed?.source_file);
+    if (confirmed === undefined || from === null) continue;
+    if (entries === null) entries = documentEntriesOf(workspace);
+    const document = documentOf(entries, to);
+    if (document === undefined) continue;
+    const status = document.entry.status;
+    if (typeof status !== 'string' || !status.startsWith(NEAR_DUPLICATE_STATUS_PREFIX)) continue;
+    const name = `ledger_changes.json entry ${String(index)}`;
+    const marked = status.slice(NEAR_DUPLICATE_STATUS_PREFIX.length).trim();
+    if (!sameDocument(marked, from)) {
+      problems.push(
+        problem(
+          'invariant',
+          `${NEAR_DUPLICATE_MISMARKED}: ${name} retargets a line onto a document marked near_duplicate_of a document other than the one the line cites; mark the restatement near_duplicate_of the document it restates, or book the document for its own payment instead (reference/incremental.md)`,
+        ),
+      );
+      continue;
+    }
+    const naming = nearDuplicateFindingsOf(workspace).filter((finding) => {
+      const cites = stringList(finding.cites);
+      return (
+        cites.some((cite) => sameDocument(cite, to)) &&
+        cites.some((cite) => sameDocument(cite, from))
+      );
+    });
+    if (naming.length === 0) {
+      problems.push(
+        problem(
+          'invariant',
+          `${NEAR_DUPLICATE_UNNAMED}: ${name} retargets a line onto a document marked near_duplicate_of the document the line cites, and no near_duplicate finding names both documents; write the finding that names both and the payment's date (reference/incremental.md)`,
+        ),
+      );
+      continue;
+    }
+    if (!retargetMoneyAnchored(workspace, document, confirmed, naming)) {
+      problems.push(
+        problem(
+          'invariant',
+          `${NEAR_DUPLICATE_UNANCHORED}: ${name} retargets a line onto a near-duplicate document whose printed total differs from the line's amount, and the difference is anchored by no incidental the document prints; quote the incidental's printed words, their amount excluded, in the near_duplicate finding's message (reference/situations.md)`,
+        ),
+      );
+    }
+    if (!retargetDateAnchored(workspace, document, confirmed)) {
+      problems.push(
+        problem(
+          'invariant',
+          `${NEAR_DUPLICATE_UNDATED}: ${name} retargets a line onto a near-duplicate document whose printed stay does not cover the line's date and whose document date stands more than a week from it; the card row posts within a week of the stay it restates (reference/situations.md)`,
+        ),
+      );
+    }
+  }
+  return problems;
+}
+
+/** The batch's `near_duplicate` findings, each with its object entry. */
+function nearDuplicateFindingsOf(workspace: string): Json[] {
+  return listOf(loadJson(join(workspace, 'out', 'findings.json'))).flatMap((raw): Json[] => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return [];
+    return strOrNull((raw as Json).kind) === 'near_duplicate' ? [raw as Json] : [];
+  });
+}
+
+/** Whether the retarget's money anchor holds (issue #2046): the near-duplicate document's printed
+ *  total equals the line's amount, or some printed total's difference from it is the one figure
+ *  of a printed line the finding quotes by its printed words. */
+function retargetMoneyAnchored(
+  workspace: string,
+  document: DocumentEntry,
+  confirmed: Json,
+  naming: readonly Json[],
+): boolean {
+  const lineCents = absoluteCents(strOrNull(confirmed.amount) ?? '');
+  if (lineCents === null) return false;
+  const totals = printedTotalCentsOf(workspace, document);
+  if (totals.has(lineCents)) return true;
+  const units = printedUnitsOf(workspace, document);
+  for (const total of totals) {
+    const difference = lineCents > total ? lineCents - total : total - lineCents;
+    if (quotedIncidentalAnchors(naming, units, difference)) return true;
+  }
+  return false;
+}
+
+/** Whether a finding quotes, in quotation marks, printed words one of the document's units
+ *  carries, that unit printing exactly one figure equal to the difference (issue #2046): the
+ *  model names the incidental and the document prints it, the figure read from the document's
+ *  own text, never from the model's message. */
+function quotedIncidentalAnchors(
+  naming: readonly Json[],
+  units: readonly string[],
+  difference: bigint,
+): boolean {
+  for (const finding of naming) {
+    const message = strOrNull(finding.message);
+    if (message === null) continue;
+    for (const quote of quotedSpansOf(message)) {
+      for (const unit of units) {
+        if (!quotedIn([unit], quote)) continue;
+        const figures = printedFiguresOf(unit);
+        if (figures.length === 1 && figures[0] === difference) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Whether the retarget's date anchor holds (issue #2046): the line's date falls inside the
+ *  near-duplicate document's printed stay, else within a week of its document date. */
+function retargetDateAnchored(
+  workspace: string,
+  document: DocumentEntry,
+  confirmed: Json,
+): boolean {
+  const lineDay = dayNumberOf(strOrNull(confirmed.date));
+  if (lineDay === null) return false;
+  const stay = printedStayOf(workspace, document);
+  if (stay !== null) {
+    const arrival = dayNumberOf(stay.arrival);
+    const departure = dayNumberOf(stay.departure);
+    return arrival !== null && departure !== null && lineDay >= arrival && lineDay <= departure;
+  }
+  const documentDay = dayNumberOf(printedDocumentDateOf(workspace, document));
+  return documentDay !== null && Math.abs(lineDay - documentDay) <= 7;
+}
+
+/** A printed day as a calendar day number, or null. */
+function dayNumberOf(text: string | null): number | null {
+  if (text === null) return null;
+  const iso = isoDate(text);
+  return iso === null ? null : dayNumber(iso);
+}
+
+/** The totals a document prints, as absolute cents: its documents.json entry's `fields.total` and
+ *  its staged reading's pages', the surfaces the folio-total gate reads. */
+function printedTotalCentsOf(workspace: string, document: DocumentEntry): Set<bigint> {
+  const totals = new Set<bigint>();
+  for (const fields of printedFieldSurfaces(workspace, document)) {
+    const cents = absoluteCents(strOrNull(fields['total']) ?? '');
+    if (cents !== null) totals.add(cents);
+  }
+  return totals;
+}
+
+/** The printed stay a document's entry or staged reading carries (`fields.other.arrival` and
+ *  `departure`, each a valid day pair in order), as the ISO days it names, or null: the pair is
+ *  compared as days, never as the printed strings, which a US-format year boundary sorts
+ *  backwards. */
+function printedStayOf(
+  workspace: string,
+  document: DocumentEntry,
+): { arrival: string; departure: string } | null {
+  for (const fields of printedFieldSurfaces(workspace, document)) {
+    const other = recordOf(fields['other']);
+    const arrival = isoDate(strOrNull(other?.['arrival']) ?? '');
+    const departure = isoDate(strOrNull(other?.['departure']) ?? '');
+    if (arrival !== null && departure !== null && arrival < departure) {
+      return { arrival, departure };
+    }
+  }
+  return null;
+}
+
+/** The document date a document's entry or staged reading prints (`fields.document_date`), or
+ *  null. */
+function printedDocumentDateOf(workspace: string, document: DocumentEntry): string | null {
+  for (const fields of printedFieldSurfaces(workspace, document)) {
+    const date = strOrNull(fields['document_date']);
+    if (date !== null && isoDate(date) !== null) return date;
+  }
+  return null;
+}
+
+/** The `fields` a document's documents.json entry and its staged reading's pages carry, in that
+ *  order: the surfaces the folio's own gates read. */
+function printedFieldSurfaces(workspace: string, document: DocumentEntry): Json[] {
+  const surfaces = [recordOf(document.entry.fields) ?? {}];
+  for (const page of stagedPages(workspace, document.file)) {
+    const fields = recordOf(page['fields']);
+    if (fields !== null) surfaces.push(fields);
+  }
+  return surfaces;
+}
+
+/** What a document prints, as the units a quote can name: each string value of its entry's and
+ *  its reading's fields (addresses as printed), each `transactions` row's strings joined as the
+ *  printed line the reader structured it as, and the entry's notes. */
+function printedUnitsOf(workspace: string, document: DocumentEntry): string[] {
+  const units: string[] = [];
+  const collect = (value: unknown): void => {
+    if (typeof value === 'string') {
+      if (value.trim() !== '') units.push(value);
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) collect(item);
+      return;
+    }
+    const record = recordOf(value);
+    if (record === null) return;
+    for (const [key, item] of Object.entries(record)) {
+      if (key === 'transactions' && Array.isArray(item)) {
+        for (const row of item) {
+          const strings: string[] = [];
+          collectStringsOf(row, strings);
+          if (strings.length > 0) units.push(strings.join(' '));
+        }
+        continue;
+      }
+      collect(item);
+    }
+  };
+  for (const fields of printedFieldSurfaces(workspace, document)) {
+    collect(printedFieldsOf(fields));
+  }
+  collect(document.entry.notes);
+  return units;
+}
+
+/** Every string under a value, depth first. */
+function collectStringsOf(value: unknown, out: string[]): void {
+  if (typeof value === 'string') out.push(value);
+  else if (Array.isArray(value)) for (const item of value) collectStringsOf(item, out);
+  else {
+    const record = recordOf(value);
+    if (record !== null) for (const item of Object.values(record)) collectStringsOf(item, out);
+  }
+}
+
+/** The spans a message quotes, between quotation marks; an unbalanced quote is no span. */
+function quotedSpansOf(message: string): string[] {
+  const spans: string[] = [];
+  for (const match of message.matchAll(/"([^"]+)"|“([^”]+)”/gu)) {
+    const span = match[1] ?? match[2];
+    if (span !== undefined && span.trim() !== '') spans.push(span);
+  }
+  return spans;
+}
+
+/** The money figures a printed string carries, as absolute cents: the currency-signed amounts and
+ *  two-place decimals the money-figure predicate counts as money. A date and a bare count are
+ *  not figures. */
+const PRINTED_FIGURE = /\p{Sc}\s?\d[\d,]*(?:\.\d{2})?|\d[\d,]*\.\d{2}/gu;
+
+function printedFiguresOf(text: string): bigint[] {
+  const figures: bigint[] = [];
+  for (const match of text.matchAll(PRINTED_FIGURE)) {
+    const cents = absoluteCents(match[0]);
+    if (cents !== null) figures.push(cents);
+  }
+  return figures;
 }
 
 /** The staged `profile.json` (Postgres-built) entity schedules; empty when absent or malformed. */
@@ -3842,6 +4404,18 @@ function webValuesProblems(
         break;
       }
     }
+
+    // A confirmed value restated as it was recorded is not judged again: only an answer key may
+    // change it, so a refusal here could not be met.
+    const restated = confirmedValues.some(
+      (confirmed) =>
+        typeof confirmed.key === 'string' &&
+        key !== null &&
+        foldValueKey(confirmed.key) === foldValueKey(key) &&
+        sameCitation(confirmed, entry),
+    );
+    const unitProblem = restated ? null : webValueUnitProblem(rulesDir, entry);
+    if (unitProblem !== null) problems.push(problem('invariant', `${name} ${unitProblem}`));
   }
   return problems;
 }
@@ -3905,8 +4479,6 @@ interface QuestionCatalog {
   fixedOptions: Map<string, FixedOption[]>;
 }
 
-/** One option a fact's catalog entry fixes: the id, the label as the person reads it, and the
- *  effect kind (with its field, for a ledger effect). */
 interface FixedOption {
   id: string;
   label: string;
@@ -3948,7 +4520,6 @@ function parseRecommendedFacts(raw: unknown): Set<string> {
   return facts;
 }
 
-/** The catalog the skill ships; null when it is absent or malformed. */
 function loadQuestionCatalog(skillDir: string): QuestionCatalog | null {
   const value = loadJson(join(skillDir, 'rules', 'question_catalog.json'));
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -4123,9 +4694,32 @@ function questionProblems(workspace: string, skillDir: string, rules: YearRules)
   const reservedNameKeys = new Set(
     [...stagedKinds.values()].flatMap((entity) => entity.reservedNames).map(entityNameKey),
   );
-  // The listings the staged rentals carry that name an id (issue #1387).
+  // The listings the staged rentals carry that name an id (issue #1387), a short one ("Vrbo
+  // 1234") included; a title is read whole below (`titleKeyOf` classes them), so "Airbnb 2BR
+  // Mountain Cabin" is not carried by "Airbnb 2BR".
   const stagedListings = [...stagedKinds.values()].flatMap((entity) =>
-    entity.listings.filter((listing) => listingDigits(listing).length > 0),
+    entity.listings.filter(
+      (listing) => listingDigits(listing).length > 0 && titleKeyOf(listing) === null,
+    ),
+  );
+  // And the anchoring titles they carry, whose whole title names the rental (decision record
+  // 0191); a one-word title anchors nothing, so it names no found place either.
+  const stagedTitles = new Set(
+    [...stagedKinds.values()].flatMap((entity) =>
+      entity.listings.flatMap((listing) => anchorKeyOf(listing) ?? []),
+    ),
+  );
+  // And their one-word titles, keyed whole ("airbnb treehouse") and bare ("treehouse"): a rental
+  // registered under one would be named by a title that names no place; on another platform
+  // ("Vrbo Treehouse") it is a listing of its own.
+  const stagedOneWordTitles = new Set(
+    [...stagedKinds.values()].flatMap((entity) =>
+      entity.listings.flatMap((listing) =>
+        anchorKeyOf(listing) === null && titleKeyOf(listing) !== null
+          ? [listingKey(listing), titleKeyOf(listing) ?? '']
+          : [],
+      ),
+    ),
   );
   // The name each profile key carries, the staged profile's over the resolved one's: an entity
   // move names its target by the name the person confirms, and the confirm compares it with the
@@ -4155,7 +4749,7 @@ function questionProblems(workspace: string, skillDir: string, rules: YearRules)
   // `pipeline.js build` spells from its fact, cites and options and what the run knows.
   const recipe = keyContextOf(workspace, skillDir, catalog.openFacts);
   // Whether a question's cited documents print a listing (issue #1387), each document read once.
-  const printed = printedListingsOf(workspace, skillDir, recipe);
+  const printed = printedListingsOf(workspace, skillDir, rules.dir, recipe);
   // The staged places carrying a found address, by fold or by a cited reading's standard form.
   const addressHolders = stagedAddressHoldersOf(workspace, recipe);
   const seenQuestionKeys = new Set<string>();
@@ -4252,7 +4846,7 @@ function questionProblems(workspace: string, skillDir: string, rules: YearRules)
             'schema',
             key.startsWith(OPEN_QUESTION_KEY_PREFIX)
               ? `${name} key starts with open_ but is not snake_case of at most 64 characters`
-              : `${name} key is not in the question catalog and is not an open_ key`,
+              : `${name} key is not in the question catalog and is not an open_ key; write the question's fact and no key, and pipeline.js build spells it`,
           ),
         );
         continue;
@@ -4693,11 +5287,27 @@ function questionProblems(workspace: string, skillDir: string, rules: YearRules)
         // A listing a staged rental carries names that rental (issue #1387): a place found under
         // it is not found, so its lines book to the rental and nothing is asked. A name naming it
         // anywhere in its words counts, not only as its first word.
-        if (stagedListings.some((listing) => nameCarriesListing(effect.entityName, listing))) {
+        const nameTitle = anchorKeyOf(effect.entityName);
+        if (
+          stagedListings.some((listing) => nameCarriesListing(effect.entityName, listing)) ||
+          (nameTitle !== null && stagedTitles.has(nameTitle))
+        ) {
           problems.push(
             problem(
               'schema',
               `${optionName} offers to register a place under a listing a staged rental carries in profile.json; a place profile.json carries by listing is not found, so book its lines to that rental and ask nothing`,
+            ),
+          );
+        } else if (
+          effect.entityKind !== 'BUSINESS' &&
+          stagedOneWordTitles.has(listingKey(effect.entityName))
+        ) {
+          // A one-word title a staged rental carries names no place (decision record 0191): its
+          // lines are neither a found rental nor that rental's, so they are asked one by one.
+          problems.push(
+            problem(
+              'schema',
+              `${optionName} offers to register a place under a one-word listing title a staged rental carries in profile.json (${LISTING_TITLE_ONE_WORD}); such a title names no place, so leave its lines unassigned and ask which place each belongs to`,
             ),
           );
         }
@@ -4754,7 +5364,12 @@ function questionProblems(workspace: string, skillDir: string, rules: YearRules)
         }
       }
       if (!effectAllowed(entry, effect)) {
-        problems.push(problem('schema', `${optionName} effect kind is not allowed for this key`));
+        problems.push(
+          problem(
+            'schema',
+            `${optionName} effect kind is not allowed for this key; use one its catalog entry lists, or open.effects for an open_ key`,
+          ),
+        );
       }
     }
     for (const [offeredKey, offeredSchedule] of thisQuestionOffers) {
@@ -4899,7 +5514,12 @@ function questionProblems(workspace: string, skillDir: string, rules: YearRules)
       );
     }
     if (hasLedgerEffect && !citesALine) {
-      problems.push(problem('schema', `${name} carries a ledger effect but cites no ledger line`));
+      problems.push(
+        problem(
+          'schema',
+          `${name} carries a ledger effect but cites no ledger line; cite the lines it would change`,
+        ),
+      );
     }
     const target = isOpen ? questionFactOf(question, recipe.facts) : null;
     if (isOpen && !recipe.stagedOpenKeys.has(key) && !answered.has(key)) {
@@ -5166,7 +5786,7 @@ function placedQuestionProblems(workspace: string, skillDir: string): Problem[] 
         'invariant',
         'places a line that is not confirmed or that a trip or vehicle ties; ask it',
       );
-    } else if (owned.some((line) => line?.kind === 'income')) {
+    } else if (owned.some((line) => line?.kind === 'income' || line?.kind === 'income_reduction')) {
       refuse(
         'invariant',
         'places an income line; income is never placed without asking, so ask it',
@@ -6028,6 +6648,103 @@ function waitingLinesUnaskedProblems(workspace: string, skillDir: string): Probl
       ];
 }
 
+export const INCOME_DOCUMENT_CITED = 'income_document_cited';
+
+/**
+ * No question cites an income document (issue #2073, reference/steps/4-ask.md): a 1099 or K-1 is
+ * read and its income booked in the backend, and no question is asked about one — a question over
+ * the booked income line stands on the line's ledger id, worded without the form's name, so a
+ * document-kind cite or an option pointer's `document` naming one is refused. A document cite is
+ * an `inbox/` path or a spelling whose stem is a `doc_<id>` token (`doc_42`,
+ * `extractions/doc_42.json`, `doc_42.pdf`), never a ledger line's id, though a line's key reads
+ * its source file. This batch's documents are typed by their `doc_type` in `documents.json`; an
+ * earlier batch's, absent from it, by its staged reading's pages (`extractions/<stem>.json`). A
+ * document whose type is unknown or absent passes. The message names the question item and the
+ * fix, never the document or its type.
+ */
+function incomeDocumentCitedProblems(workspace: string): Problem[] {
+  const batchType = new Map<string, unknown>();
+  for (const raw of listOf(loadJson(join(workspace, 'out', REQUIRED_DOCUMENTS)))) {
+    const entry = recordOf(raw);
+    const file = strOrNull(entry?.file);
+    if (entry !== null && file !== null) batchType.set(stemOf(file), entry.doc_type);
+  }
+  const income = (reference: string): boolean => {
+    const known = batchType.get(stemOf(reference));
+    if (known !== undefined) return isIncomeDocument(known);
+    const reading = recordOf(loadJson(join(workspace, 'extractions', readingNameOf(reference))));
+    return listOf(reading?.pages).some((page) => isIncomeDocument(recordOf(page)?.doc_type));
+  };
+  const documentCites = (cites: readonly string[]): string[] =>
+    cites.filter((cite) => cite.startsWith('inbox/') || /^doc_\d+$/.test(stemOf(cite)));
+  const problems: Problem[] = [];
+  for (const [index, raw] of listOf(loadJson(join(workspace, 'out', 'questions.json'))).entries()) {
+    const question = recordOf(raw);
+    if (question === null) continue;
+    const cites = documentCites(stringList(question.cites));
+    const pointed = listOf(question.options).flatMap((option) => {
+      const document = strOrNull(recordOf(recordOf(option)?.pointer)?.document);
+      return document === null ? [] : documentCites([document]);
+    });
+    if (cites.some((cite) => income(cite)) || pointed.some((cite) => income(cite))) {
+      problems.push(
+        problem(
+          'invariant',
+          `${INCOME_DOCUMENT_CITED}: questions.json item ${String(index)} cites an income document; ask over the income line's ledger id instead, naming no form (reference/steps/4-ask.md)`,
+        ),
+      );
+    }
+  }
+  return problems;
+}
+
+export const INCOME_FORM_NAMED = 'income_form_named';
+
+/** A form's name as a question's words spell it: a 1099 bare, plural or suffixed (`1099-NEC`), or
+ *  a K-1. */
+const INCOME_FORM_NAME = /\b1099(s|-\w+)?\b|\bK-1s?\b/i;
+
+/**
+ * No question names an income form (issue #2073, reference/steps/4-ask.md): a question about
+ * income a form books stands over the line's ledger id, worded without the form's name, so a
+ * `prompt`, a `help` or an option label carrying one is refused. A label equal to the name its
+ * effect states — a place it registers or books to — is that place's own name, not wording, and
+ * passes; so are the other strings under an option's effect (an alias, an address, a listing, an
+ * asset's description), which are not read. Apart from `modelTextProblems`, which also reads
+ * findings: a note may name the 1099-K for the accountant. The message names the field and the
+ * fix, never the matched words.
+ */
+function incomeFormNamedProblems(workspace: string): Problem[] {
+  const problems: Problem[] = [];
+  const refuse = (index: number, field: string): void => {
+    problems.push(
+      problem(
+        'invariant',
+        `${INCOME_FORM_NAMED}: questions.json item ${String(index)} ${field} names an income form; reword it without the form's name (reference/steps/4-ask.md)`,
+      ),
+    );
+  };
+  for (const [index, raw] of listOf(loadJson(join(workspace, 'out', 'questions.json'))).entries()) {
+    const question = recordOf(raw);
+    if (question === null) continue;
+    const prompt = strOrNull(question.prompt);
+    if (prompt !== null && INCOME_FORM_NAME.test(prompt)) refuse(index, 'prompt');
+    const help = strOrNull(question.help);
+    if (help !== null && INCOME_FORM_NAME.test(help)) refuse(index, 'help');
+    for (const [optionIndex, option] of listOf(question.options).entries()) {
+      const entry = recordOf(option);
+      const label = strOrNull(entry?.label);
+      const effect = recordOf(entry?.effect);
+      const statedName =
+        strOrNull(effect?.['entityName']) ?? strOrNull(recordOf(effect?.['to'])?.['entityName']);
+      if (label !== null && label !== statedName && INCOME_FORM_NAME.test(label)) {
+        refuse(index, `option ${String(optionIndex)} label`);
+      }
+    }
+  }
+  return problems;
+}
+
 export const TRAVEL_LINE_UNASKED = 'travel_line_unasked';
 
 /**
@@ -6231,8 +6948,8 @@ function entityNamesByKey(profile: unknown): Map<string, string> {
  *   so does a later placement or register answer that decides where it goes (`laterWordCites`);
  * - the move waits for a category answer: this run asks `line_category_q` citing the line, or an
  *   `entity_unestablished` finding cites it while `line_category_q` "cannot be asked again" for
- *   it — an answer to it is already staged, this run already asks it for other lines (one key,
- *   one target schedule per run), or this run asks its cap of questions.
+ *   it — this run already asks it for other lines (one key, one target schedule per run), or this
+ *   run asks its cap of questions.
  * An answer to a stored placement (issue #1384, decision record 0150: its first option carries
  * `"placed": true`) is judged on its lines wherever they sit, because the run booked them on the
  * placed option's place: the answer that keeps that option has nothing to apply; and one that
@@ -6290,14 +7007,11 @@ function answerUnappliedProblems(
       asksCategory = true;
       for (const id of stringList(question.cites)) lines.add(id);
     }
-    // `line_category_q` is one catalog key per run with one target schedule, so a move it cannot
-    // carry — already staged, already asked this run for other lines, or the run at its cap of
-    // questions — waits behind an `entity_unestablished` finding.
-    if (
-      answers.has('line_category_q') ||
-      asksCategory ||
-      askedQuestionCount(asked) >= MAX_QUESTIONS_PER_RUN
-    ) {
+    // `line_category_q` is one catalog key with one target schedule per run, so a move it cannot
+    // carry — already asked this run for other lines, or the run at its cap of questions — waits
+    // behind an `entity_unestablished` finding. A staged answer excuses nothing on a later run:
+    // the move is the person's final word (decision record 0183, issue #1804).
+    if (asksCategory || askedQuestionCount(asked) >= MAX_QUESTIONS_PER_RUN) {
       for (const raw of listOf(loadJson(join(workspace, 'out', 'findings.json')))) {
         const finding = recordOf(raw);
         if (finding?.kind === 'entity_unestablished') {
@@ -6484,6 +7198,39 @@ function recordsTypedPurchase(
     placedInService !== null &&
     statesPurchase(answer.figures, { costBasisCents, landValueCents, placedInService })
   );
+}
+
+/** Whether every typed answer key an asset lists is a typed purchase the asset records for the
+ *  entity (`recordsTypedPurchase`); `allowNone` says whether an asset listing no typed key passes. */
+function assetNamesRecordedTypedPurchase(
+  typed: ReadonlySet<string>,
+  purchases: ReadonlyMap<string, TypedPurchaseAnswer>,
+  entitySubject: string | null,
+  asset: Json,
+  allowNone: boolean,
+): boolean {
+  const keys = stringList(asset.answer_keys).filter((key) => typed.has(key));
+  if (keys.length === 0) return allowNone;
+  return keys.every((key) => {
+    const answer = purchases.get(key);
+    return answer !== undefined && recordsTypedPurchase(answer, entitySubject, asset);
+  });
+}
+
+/** The resolved asset a typed purchase answer is recorded on: it lists that answer's key and
+ *  `textAnswerArmProblems`' judge (`recordsTypedPurchase`) vouches for it on this entity. */
+function typedPurchaseVoucher(
+  workspace: string,
+  skillDir: string,
+  entity: Json,
+): (asset: Json) => boolean {
+  const typed = textAnsweredKeysOf(workspace);
+  const purchases = typedPurchaseAnswersOf(workspace, skillDir);
+  const subject =
+    typeof entity.key === 'string'
+      ? profileKeySubject(entity.key, PURCHASE_FACT, keyFlagOf(skillDir))
+      : null;
+  return (asset) => assetNamesRecordedTypedPurchase(typed, purchases, subject, asset, false);
 }
 
 /** The typed code a follow-up whose option only repeats the purchase figures the person typed is
@@ -6727,12 +7474,7 @@ function textAnswerArmProblems(workspace: string, skillDir: string): Problem[] {
           ? profileKeySubject(entity.key, PURCHASE_FACT, flagged)
           : null;
       const recordsTypedPurchaseOf = (asset: Json): boolean =>
-        stringList(asset.answer_keys)
-          .filter((key) => typed.has(key))
-          .every((key) => {
-            const answer = purchases.get(key);
-            return answer !== undefined && recordsTypedPurchase(answer, entitySubject, asset);
-          });
+        assetNamesRecordedTypedPurchase(typed, purchases, entitySubject, asset, true);
       for (const [assetIndex, asset] of objects(entity.assets).entries()) {
         if (namesTyped(asset.answer_keys) && !recordsTypedPurchaseOf(asset)) {
           problems.push(
@@ -6988,6 +7730,49 @@ function stagedLandValueCents(workspace: string, document: string): number | nul
   return null;
 }
 
+/** The entities an option effect names by key or name among the resolved and staged ones, their
+ *  place keys (each run key aliased onto the staged one), and the standard addresses out/places.json
+ *  carries for those places: the purchase gates' match of the property an effect writes to.
+ *  `keyStandards` narrows the match to the entities the effect's `entityKey` alone names — the
+ *  entity an `asset_register` effect's asset registers under — so a name naming another staged
+ *  place cannot widen what the option's basis may come from (issue #1786). */
+function propertyPlaceOf(
+  entities: readonly Json[],
+  aliases: ReadonlyMap<string, string>,
+  places: ReadonlyMap<string, StandardAddress | null>,
+  fields: { readonly entityKey?: unknown; readonly entityName?: unknown },
+): {
+  readonly property: readonly Json[];
+  readonly placeKeys: readonly string[];
+  readonly standards: readonly StandardAddress[];
+  readonly keyStandards: readonly StandardAddress[];
+} {
+  const placeKeysOf = (matched: readonly Json[]): readonly string[] => [
+    ...new Set(
+      matched.flatMap((entity) => {
+        const key = strOrNull(entity.key);
+        return key === null ? [] : [aliases.get(key) ?? key];
+      }),
+    ),
+  ];
+  const property = entities.filter(
+    (entity) =>
+      (typeof fields.entityKey === 'string' && entity.key === fields.entityKey) ||
+      (typeof fields.entityName === 'string' && entity.name === fields.entityName),
+  );
+  const placeKeys = placeKeysOf(property);
+  return {
+    property,
+    placeKeys,
+    standards: placeKeys.flatMap((key) => places.get(key) ?? []),
+    keyStandards: placeKeysOf(
+      entities.filter(
+        (entity) => typeof fields.entityKey === 'string' && entity.key === fields.entityKey,
+      ),
+    ).flatMap((key) => places.get(key) ?? []),
+  };
+}
+
 /**
  * A purchase option carries the land value the property's tax bill prints (issue #1561): an
  * `asset_register` option writing a `REAL_PROPERTY` asset's `costBasisCents` with no
@@ -7042,20 +7827,9 @@ function purchaseLandValueProblems(workspace: string): Problem[] {
       ) {
         continue;
       }
-      const property = entities.filter(
-        (entity) =>
-          (typeof fields.entityKey === 'string' && entity.key === fields.entityKey) ||
-          (typeof fields.entityName === 'string' && entity.name === fields.entityName),
-      );
+      const { property, placeKeys, standards } = propertyPlaceOf(entities, aliases, places, fields);
       const parcels = new Set(entityParcelsOf({ entities: property }));
-      const placeKeys = new Set(
-        property.flatMap((entity) => {
-          const key = strOrNull(entity.key);
-          return key === null ? [] : [aliases.get(key) ?? key];
-        }),
-      );
-      const standards = [...placeKeys].flatMap((key) => places.get(key) ?? []);
-      const unstandardized = [...placeKeys].filter(
+      const unstandardized = placeKeys.filter(
         (key) => stagedAddressed.has(key) && !places.has(key),
       );
       if (unstandardized.length > 0) {
@@ -7107,45 +7881,74 @@ function purchaseLandValueProblems(workspace: string): Problem[] {
  *  is refused with (issue #1779); the message never carries a figure. */
 export const PURCHASE_BASIS_READING = 'purchase_basis_reading';
 
-/** The totals of each page a document's staged reading types `closing_statement`, in cents, and
- *  whether a page prints one that is not an amount: a statement read in chunks may carry a total on
- *  more than one page. */
-function stagedClosingTotalsOf(
+/** The closing-statement pages of a document's staged reading, in page order: whether the page
+ *  stages a `total` (an amount in cents, null when it is not one) and the addresses that page
+ *  prints, for the per-page property tie (issue #1786). A statement read in chunks may carry its
+ *  total on a page that prints no address, beside a header page that prints the address and no
+ *  total. */
+function stagedClosingPagesOf(
   workspace: string,
   document: string,
-): { readonly cents: number[]; readonly unreadable: boolean } {
-  const cents: number[] = [];
-  let unreadable = false;
+): {
+  readonly totalStaged: boolean;
+  readonly cents: number | null;
+  readonly addresses: readonly ReadingAddress[];
+}[] {
+  const pages: {
+    readonly totalStaged: boolean;
+    readonly cents: number | null;
+    readonly addresses: readonly ReadingAddress[];
+  }[] = [];
   for (const page of stagedPages(workspace, document)) {
     if (page['doc_type'] !== 'closing_statement') continue;
-    const total = recordOf(page['fields'])?.['total'];
-    if (total === null || total === undefined) continue;
-    const amount = stagedAmountCents(total);
-    if (amount === null) unreadable = true;
-    else cents.push(amount);
+    const fields = recordOf(page['fields']);
+    const total = fields?.['total'];
+    pages.push({
+      totalStaged: total !== null && total !== undefined,
+      cents: total === null || total === undefined ? null : stagedAmountCents(total),
+      addresses: readingAddressesOf(fields?.['addresses']),
+    });
   }
-  return { cents, unreadable };
+  return pages;
 }
 
 /**
  * A property's basis is the closing statement's reading (issue #1779): an `asset_register` option
  * writing a `REAL_PROPERTY` asset's `costBasisCents` is refused when its question cites a document
  * whose staged reading is a closing statement with a total and the basis is none of those totals.
- * A staged total that is not an amount fails closed: no basis matches it. A cite with no staged
- * reading or no total is not this check's, nor is a basis a typed `purchase` answer about the same
- * entity prints (decision record 0161).
+ * A page's total counts for the option's property only when the page ties its statement to no
+ * other staged place (issue #1786). The tie follows each cite's pages in order: a page whose
+ * printed addresses match a staged place's standard form in out/places.json and none of the
+ * option property's (`sameStandardAddress`, the match the land-value gate makes) is that place's
+ * statement, and the pages after it inherit the tie until a page prints addresses that match the
+ * property's place — a page printing the property's beside another staged place's stays the
+ * property's (a building's line covers its unit's), and one PDF holding two properties' statements
+ * stages both totals, each property's option taking only its own. A page that prints no address,
+ * or none a staged place matches, keeps the tie it inherits, so a statement read in chunks still
+ * passes and a cite whose pages match no staged place ties nothing away. The property is the one
+ * the effect's `entityKey` names — the entity the asset registers under — so a name naming
+ * another staged place cannot widen what the basis may come from. A staged total that is not an
+ * amount fails closed: no basis matches it. A cite with no staged reading or no total is not this
+ * check's, nor is a basis a typed `purchase` answer about the same entity prints (decision record
+ * 0161).
  */
 function purchaseBasisReadingProblems(workspace: string, skillDir: string): Problem[] {
   const questions = listOf(loadJson(join(workspace, 'out', 'questions.json')));
   const typed = [...typedPurchaseAnswersOf(workspace, skillDir).values()];
+  const { stagedEntities, aliases, places } = stagedPlacesOf(workspace);
+  const entities = [
+    ...profileEntitiesOf(loadJson(join(workspace, 'out', 'profile.resolved.json'))),
+    ...stagedEntities,
+  ];
+  const stagedStandards = [...places.values()].filter(
+    (standard): standard is StandardAddress => standard !== null,
+  );
   const problems: Problem[] = [];
   for (const [index, raw] of questions.entries()) {
     const question = recordOf(raw);
     if (question === null) continue;
-    const staged = stringList(question.cites).map((cite) => stagedClosingTotalsOf(workspace, cite));
-    const totals = staged.flatMap((statement) => statement.cents);
-    const unreadable = staged.some((statement) => statement.unreadable);
-    if (totals.length === 0 && !unreadable) continue;
+    const cited = stringList(question.cites).map((cite) => stagedClosingPagesOf(workspace, cite));
+    if (!cited.some((pages) => pages.some((page) => page.totalStaged))) continue;
     for (const option of listOf(question.options)) {
       const effect = parseEffect(recordOf(option)?.effect);
       if (
@@ -7155,8 +7958,29 @@ function purchaseBasisReadingProblems(workspace: string, skillDir: string): Prob
       ) {
         continue;
       }
+      const { keyStandards } = propertyPlaceOf(entities, aliases, places, effect);
+      // The nearest preceding address-bearing page of a cite ties the pages after it; a page that
+      // prints no matched address keeps the tie it inherits.
+      const own: number[] = [];
+      let ownStaged = 0;
+      for (const pages of cited) {
+        let away = false;
+        for (const page of pages) {
+          const stagedMatch = page.addresses.some((printed) =>
+            stagedStandards.some((standard) => sameStandardAddress(printed, standard)),
+          );
+          if (stagedMatch) {
+            away = !keyStandards.some((standard) =>
+              page.addresses.some((printed) => sameStandardAddress(printed, standard)),
+            );
+          }
+          if (!page.totalStaged || away) continue;
+          ownStaged += 1;
+          if (page.cents !== null) own.push(page.cents);
+        }
+      }
       const basis = effect.costBasisCents;
-      if (totals.includes(basis)) continue;
+      if (own.includes(basis)) continue;
       const typedByPerson = typed.some(
         (answer) =>
           answer.figures.cents.has(basis) &&
@@ -7167,7 +7991,13 @@ function purchaseBasisReadingProblems(workspace: string, skillDir: string): Prob
       problems.push(
         problem(
           'invariant',
-          `${PURCHASE_BASIS_READING}: out/questions.json entry ${String(index)} option ${String(recordOf(option)?.id)} writes a property's cost basis other than the total of the closing statement it cites; ${totals.length === 0 ? 'its staged total is not an amount, so write no basis from it and ask the person' : 'write the total its staged reading carries'} (reference/steps/4-ask.md)`,
+          `${PURCHASE_BASIS_READING}: out/questions.json entry ${String(index)} option ${String(recordOf(option)?.id)} writes a property's cost basis other than the total of the closing statement it cites; ${
+            own.length > 0
+              ? 'write the total its staged reading carries'
+              : ownStaged > 0
+                ? 'its staged total is not an amount, so write no basis from it and ask the person'
+                : "every closing statement it cites is another property's, so write no basis from them and ask the person"
+          } (reference/steps/4-ask.md)`,
         ),
       );
     }
@@ -7887,10 +8717,11 @@ function nameCarriesListing(name: string, listing: string): boolean {
  * listing to the rental's listings through the declare core. So it rides only that option, names
  * a rental the staged profile carries, is no listing any staged place carries already (a place a
  * staged rental carries by listing is not found), passes the listings gate the declaration applies
- * at the confirmation, has an id of at least {@link LISTING_ID_MIN_DIGITS} digits, and is printed
- * by a document the question cites: each digit run of its key is a whole digit run of that
- * document's printed values (`documentDigitRuns`). It never sits on the `from` value. Messages
- * name the option and the rule, never the listing.
+ * at the confirmation, and is printed by a document the question cites (`documentPrintOf`): an
+ * id of at least {@link LISTING_ID_MIN_DIGITS} digits each digit run of whose key is a whole digit
+ * run of that document's printed values, or a title one of its cells prints whole (decision
+ * record 0191). It never sits on the `from` value. Messages name the option and the rule, never
+ * the listing.
  */
 function matchListingProblems(
   optionName: string,
@@ -7933,9 +8764,9 @@ function matchListingProblems(
 }
 
 /** The rules a listing passes wherever an option records one (issue #1387, #1468): no staged
- *  place carries it already, the declaration's listings gate takes it, its id is long enough and a
- *  document the question cites prints it. `subject` names the effect in the message; no message
- *  carries the listing. */
+ *  place carries it already, by key or by anchoring title (decision record 0191), the declaration's listings
+ *  gate takes it, and a document the question cites prints it, an id long enough or a staged title.
+ *  `subject` names the effect in the message; no message carries the listing. */
 function listingGateProblems(
   optionName: string,
   subject: string,
@@ -7945,7 +8776,11 @@ function listingGateProblems(
 ): Problem[] {
   const problems: Problem[] = [];
   const key = listingKey(listing);
-  if ([...stagedKinds.values()].some((entity) => entity.listings.map(listingKey).includes(key))) {
+  const title = titleKeyOf(listing);
+  const anchor = anchorKeyOf(listing);
+  const carried = (staged: string): boolean =>
+    listingKey(staged) === key || (anchor !== null && anchorKeyOf(staged) === anchor);
+  if ([...stagedKinds.values()].some((entity) => entity.listings.some(carried))) {
     problems.push(
       problem(
         'schema',
@@ -7961,6 +8796,15 @@ function listingGateProblems(
         `${optionName} ${subject} listing would be refused at the confirmation (${text}); copy it as the statement prints it`,
       ),
     );
+  } else if (title !== null) {
+    if (!printedByCite(listing)) {
+      problems.push(
+        problem(
+          'schema',
+          `${optionName} ${subject} carries a listing title no document the question cites prints in its listing column or as a title the reader marked (${LISTING_TITLE_UNPRINTED}); copy the platform and a printed Listing cell exactly, or no listing`,
+        ),
+      );
+    }
   } else if (!listingIdLongEnough(listing)) {
     problems.push(
       problem(
@@ -8124,27 +8968,92 @@ function readingFieldText(reading: unknown): string[] {
   return out;
 }
 
+/** What a document prints, as the listing checks read it (decision record 0191): its digit runs
+ *  (issue #1387); `staged`, the title keys of the listing titles code read off a code-read
+ *  statement's listing-title columns or the reader marked on its page, the only titles a match or
+ *  register may record and that anchor a statement with nothing cited; and `cellTitles`, the title
+ *  keys of its whole cells, read only to hold a title the agent cites to a cell the page prints. */
+type DocumentPrint = {
+  readonly digits: ReadonlySet<string>;
+  readonly staged: ReadonlySet<string>;
+  readonly cellTitles: ReadonlySet<string>;
+};
+
+/** The listing titles a staged reading carries: each page's code-read statement block's cells
+ *  under its layout's listing-title columns (`statementListingTitles`), and the titles the reader
+ *  marked on a page it read, which the read job kept only where the page's text prints them. */
+function readingListingTitles(reading: unknown, rulesDir: string): string[] {
+  const pages = reading !== null && typeof reading === 'object' ? (reading as Json)['pages'] : null;
+  return listOf(pages).flatMap((page) => {
+    const fields = recordOf(recordOf(page)?.['fields']);
+    const block = statementBlockOf(fields?.['platform_statement']);
+    const marked = stringList(recordOf(fields?.['other'])?.['listing_titles']);
+    return [...(block === null ? [] : statementListingTitles(block, rulesDir)), ...marked];
+  });
+}
+
+/** The listing titles an inbox original with no reading prints: a one-sheet export whose header is
+ *  a declared layout's, matched as the read job matches a header (no figure check), its cells
+ *  under that layout's listing-title columns. */
+function originalListingTitles(
+  original: { text: string; tabbed: boolean },
+  rulesDir: string,
+): string[] {
+  const records = sheetRecords(original.text, original.tabbed);
+  const headings = records.filter(
+    (record) => record.length === 1 && /^## Sheet:/.test(record[0] ?? ''),
+  );
+  if (headings.length > 1) return [];
+  const grid = records.filter((record) => !headings.includes(record));
+  const match = matchStatementDocument(grid, loadStatementDocuments(rulesDir));
+  return match === null
+    ? []
+    : statementListingTitles(
+        { platform: match.platform, document: match.document.name, grid },
+        rulesDir,
+      );
+}
+
 /**
- * The digit runs a document prints (issue #1387), folded as the identifier scan reads them: the
- * values of its staged reading's extracted fields (`extractions/<stem>.json`, `readingFieldText`)
- * together with its original's, when this batch's inbox holds one the skill's sheet reader reads
- * (`originalSheetText`); null when neither path reads one, so a hand-read PDF with no reading
- * prints no listing the checker can see. The set is kept in memory and never logged.
+ * What a document prints (issue #1387, decision record 0191), folded as the identifier scan reads
+ * it: the values of its staged reading's extracted fields (`extractions/<stem>.json`,
+ * `readingFieldText`), each value one cell, together with its original's cells, when this batch's
+ * inbox holds one the skill's sheet reader reads (`originalSheetText`); null when neither path
+ * reads one, so a hand-read PDF with no reading prints no listing the checker can see. Its staged
+ * titles come from its reading (`readingListingTitles`), or for an original with no reading from
+ * its layout's listing-title column (`originalListingTitles`), so a code-read delivery
+ * statement's store cell is never one. It is kept in memory and never logged.
  */
-function documentDigitRuns(
+function documentPrintOf(
   workspace: string,
   skillDir: string,
+  rulesDir: string,
   document: string,
-): Set<string> | null {
+): DocumentPrint | null {
   const name = basename(document);
   const dot = name.lastIndexOf('.');
   const reading = loadJson(
     join(workspace, 'extractions', `${dot > 0 ? name.slice(0, dot) : name}.json`),
   );
-  const original = originalSheetText(workspace, skillDir, document)?.text ?? null;
+  const original = originalSheetText(workspace, skillDir, document);
   if (reading === null && original === null) return null;
-  const text = [...(reading === null ? [] : readingFieldText(reading)), original ?? ''].join('\n');
-  return new Set(foldForScan(text).normalize('NFKC').match(/\d+/g) ?? []);
+  const read = reading === null ? [] : readingFieldText(reading);
+  const text = [...read, original?.text ?? ''].join('\n');
+  const cells = [
+    ...read,
+    ...(original === null ? [] : sheetRecords(original.text, original.tabbed).flat()),
+  ];
+  return {
+    digits: new Set(foldForScan(text).normalize('NFKC').match(/\d+/g) ?? []),
+    staged: printedTitleKeys(
+      reading !== null
+        ? readingListingTitles(reading, rulesDir)
+        : original === null
+          ? []
+          : originalListingTitles(original, rulesDir),
+    ),
+    cellTitles: printedTitleKeys(cells),
+  };
 }
 
 /** Whether a document's digit runs print a listing: its id reaches {@link LISTING_ID_MIN_DIGITS}
@@ -8154,14 +9063,23 @@ function printsListing(digits: ReadonlySet<string>, listing: string): boolean {
   return listingIdLongEnough(listing) && own.every((run) => digits.has(run));
 }
 
-/** The memoized digit runs of the workspace's documents, by document path. */
-function documentDigitsOf(
+/** Whether a document prints a listing, letting a match or register record it: by its id's digit
+ *  runs, or as a title code staged off it (decision record 0191). */
+function printsListingOrTitle(print: DocumentPrint, listing: string): boolean {
+  return printsListing(print.digits, listing) || printsTitle(print.staged, listing);
+}
+
+/** The memoized prints of the workspace's documents, by document path. */
+function documentPrintsOf(
   workspace: string,
   skillDir: string,
-): (document: string) => Set<string> | null {
-  const read = new Map<string, Set<string> | null>();
+  rulesDir: string,
+): (document: string) => DocumentPrint | null {
+  const read = new Map<string, DocumentPrint | null>();
   return (document) => {
-    if (!read.has(document)) read.set(document, documentDigitRuns(workspace, skillDir, document));
+    if (!read.has(document)) {
+      read.set(document, documentPrintOf(workspace, skillDir, rulesDir, document));
+    }
     return read.get(document) ?? null;
   };
 }
@@ -8171,15 +9089,16 @@ function documentDigitsOf(
 function printedListingsOf(
   workspace: string,
   skillDir: string,
+  rulesDir: string,
   recipe: KeyContext,
 ): (listing: string, cites: unknown) => boolean {
-  const digitsOf = documentDigitsOf(workspace, skillDir);
+  const printOf = documentPrintsOf(workspace, skillDir, rulesDir);
   return (listing, cites) =>
     Array.isArray(cites) &&
     cites.some((cite) => {
       const document = citedDocument(cite, recipe);
-      const digits = document === null ? null : digitsOf(document);
-      return digits !== null && printsListing(digits, listing);
+      const print = document === null ? null : printOf(document);
+      return print !== null && printsListingOrTitle(print, listing);
     });
 }
 
@@ -8334,7 +9253,13 @@ function ledgerLineTableProblems(workspace: string, rules: YearRules): Problem[]
     const line = item['line'];
     const lineKey = typeof line === 'string' || typeof line === 'number' ? String(line) : null;
     const kind = item['kind'];
-    if (kind !== null && kind !== undefined && kind !== 'expense' && kind !== 'income') {
+    if (
+      kind !== null &&
+      kind !== undefined &&
+      kind !== 'expense' &&
+      kind !== 'income' &&
+      kind !== 'income_reduction'
+    ) {
       problems.push(problem('schema', `${name} field kind is outside the ledger kinds`));
     }
     const table = schedule === 'C' || schedule === 'E' ? tables[schedule] : undefined;
@@ -9642,50 +10567,163 @@ function placeChoiceOf(workspace: string): (key: string, entity: unknown) => boo
 /** The prefix of the two-rentals statement problem's message (issue #1387). */
 export const LISTINGS_OF_TWO_RENTALS = 'listings_of_two_rentals';
 
+/** The prefixes of the listing-title problems' messages (decision record 0191). */
+export const LISTING_TITLE_ELSEWHERE = 'listing_title_elsewhere';
+export const LISTING_TITLE_UNQUOTED = 'listing_title_unquoted';
+export const LISTING_TITLE_NOT_RENTAL = 'listing_title_not_rental';
+export const LISTING_TITLES_MIXED = 'listing_titles_mixed';
+/** The typed code a register named by a one-word title a staged rental carries is refused with
+ *  (decision record 0191); the message never carries the title. */
+export const LISTING_TITLE_ONE_WORD = 'listing_title_one_word';
+/** The typed code a match's or register's listing title no cited document prints whole is
+ *  refused with (decision record 0191); the message never carries the title. */
+export const LISTING_TITLE_UNPRINTED = 'listing_title_unprinted';
+
 /**
  * A statement printing the listings of two staged rentals (issue #1387): step 3 books a statement
  * to a rental by listing only when every listing it prints is that one rental's, so a line booked
  * from a document whose staged reading (or readable original) prints the listings of two or more
  * staged rentals carries no place unless the person chose it — its `answer_keys` names a staged
  * answer choosing that place, as for the upload hint. Its lines wait unassigned and step 4 asks.
- * A listing is printed as `matchListingProblems` reads it (`printsListing`): its id reaches
- * {@link LISTING_ID_MIN_DIGITS} digits and each digit run of its key is a whole digit run of the
- * document's printed values, so a short listing a rental carries is never read as printed by
- * every statement. The message names the item's index, never a listing or a place.
+ * A listing is printed as an id reaching {@link LISTING_ID_MIN_DIGITS} digits whose every digit
+ * run is a whole digit run of the document's printed values (`printsListing`), so a short listing
+ * a rental carries is never read as printed by every statement, or as an anchoring title of two
+ * words one of its cells prints whole (`anchorsTitle`, decision record 0191); a one-word title is
+ * the agent's to judge, as a short id is.
+ *
+ * A statement printing exactly one staged rental's anchoring title books to that rental: a line
+ * booked from it to any other place is refused unless the person chose that place,
+ * `listing_title_elsewhere`. An id stays the agent's to read beside the statement's other fields.
+ * A statement printing one staged rental's listing, an id or an anchoring title, whose books cite
+ * a printed title that rental does not carry prints a second listing, so a line booked from it to
+ * any place, that rental included, is refused unless the person chose it, `listing_titles_mixed`
+ * (step 3: a title and another listing are asked); code sees that second
+ * title only when the agent cites it, since it cannot tell a Listing cell from other text.
+ * Messages name the item's index, never a listing or a place.
  */
-function twoRentalsStatementProblems(workspace: string, skillDir: string): Problem[] {
+function statementListingProblems(
+  workspace: string,
+  printOf: (document: string) => DocumentPrint | null,
+): Problem[] {
   const rentals = [...entityKindsFrom(loadJson(join(workspace, 'profile.json')))].filter(
-    ([, entity]) => entity.listings.some(listingIdLongEnough),
+    ([, entity]) =>
+      entity.listings.some(
+        (listing) => listingIdLongEnough(listing) || anchorKeyOf(listing) !== null,
+      ),
   );
-  if (rentals.length < 2) return [];
-  const digitsOf = documentDigitsOf(workspace, skillDir);
+  if (rentals.length === 0) return [];
   const choosesPlace = placeChoiceOf(workspace);
+  const entries = documentEntriesOf(workspace);
+  // The title a statement's books cite (`listingTitleCitedProblems`), as a title key, when it is
+  // a whole cell the statement prints.
+  const citedTitleOf = (file: string, print: DocumentPrint): string | null => {
+    const cited = recordOf(documentOf(entries, file)?.entry.fields)?.['listing_title'];
+    const key = typeof cited === 'string' ? titleKeyOf(cited) : null;
+    return key !== null && print.cellTitles.has(key) ? key : null;
+  };
+  // The titles the refusing checks read: code's staged titles and the one the agent cites, so the
+  // agent's citation can add a check on its booking but never remove one.
+  const refusingTitles = (file: string, print: DocumentPrint): ReadonlySet<string> => {
+    const cited = citedTitleOf(file, print);
+    return cited === null ? print.staged : new Set([...print.staged, cited]);
+  };
   const problems: Problem[] = [];
-  for (const [index, raw] of listOf(loadJson(join(workspace, 'out', REQUIRED_LEDGER))).entries()) {
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
-    const item = raw as Json;
+  for (const [index, item] of ledgerItemsOf(workspace)) {
     const file = strOrNull(item.source_file);
     const entity = item.entity;
     if (file === null || entity === null || entity === undefined) continue;
-    const digits = digitsOf(file);
-    if (digits === null) continue;
+    const print = printOf(file);
+    if (print === null) continue;
+    const titles = refusingTitles(file, print);
     const printing = rentals.filter(([, rental]) =>
-      rental.listings.some((listing) => printsListing(digits, listing)),
+      rental.listings.some(
+        (listing) => printsListing(print.digits, listing) || anchorsTitle(titles, listing),
+      ),
     );
-    if (printing.length < 2) continue;
+    const [only] = printing;
+    const cited = only === undefined ? null : citedTitleOf(file, print);
+    const mixed =
+      printing.length === 1 &&
+      cited !== null &&
+      only !== undefined &&
+      !only[1].listings.some((listing) => titleKeyOf(listing) === cited);
+    const titled =
+      printing.length === 1 &&
+      only !== undefined &&
+      only[0] !== entity &&
+      only[1].listings.some((listing) => anchorsTitle(titles, listing));
+    if (printing.length < 2 && !mixed && !titled) continue;
     if (stringList(item.answer_keys).some((key) => choosesPlace(key, entity))) continue;
     problems.push(
-      problem(
-        'invariant',
-        `${LISTINGS_OF_TWO_RENTALS}: out/ledger.json item ${String(index)} is booked to a place from a statement that prints the listings of two staged rentals; leave its entity null and step 4 asks which rental it belongs to`,
-      ),
+      printing.length >= 2
+        ? problem(
+            'invariant',
+            `${LISTINGS_OF_TWO_RENTALS}: out/ledger.json item ${String(index)} is booked to a place from a statement that prints the listings of two staged rentals; leave its entity null and step 4 asks which rental it belongs to`,
+          )
+        : mixed
+          ? problem(
+              'invariant',
+              `${LISTING_TITLES_MIXED}: out/ledger.json item ${String(index)} is booked to a place from a statement that prints a staged rental's listing and cites a listing title that rental does not carry; leave its entity null and step 4 asks which rental it belongs to`,
+            )
+          : problem(
+              'invariant',
+              `${LISTING_TITLE_ELSEWHERE}: out/ledger.json item ${String(index)} is booked to another place than the rental that declares the listing title its statement prints; book it to that rental, or leave its entity null and step 4 asks`,
+            ),
     );
   }
   return problems;
 }
 
 /**
- * The upload-hint gate (issue #900, check 7 above): the staging writes a reading's `hint_entity`
+ * The title a statement's books cite (decision record 0191): a statement the agent booked to a
+ * rental because it judged a title its Listing cells print means that rental carries the title
+ * on its `out/documents.json` entry, `fields.listing_title`, copied from one cell. It is a whole
+ * cell the document prints, compared by title key as every title is (`titleKeyOf`), or
+ * `listing_title_unquoted`; and a line booked from the document to a place is booked to a rental
+ * `profile.json` stages, or `listing_title_not_rental`. Messages name indices only.
+ */
+function listingTitleCitedProblems(
+  workspace: string,
+  printOf: (document: string) => DocumentPrint | null,
+): Problem[] {
+  const kinds = entityKindsFrom(loadJson(join(workspace, 'profile.json')));
+  const ledger = ledgerItemsOf(workspace);
+  const problems: Problem[] = [];
+  for (const { index, file, entry } of documentEntriesOf(workspace)) {
+    const cited = recordOf(entry.fields)?.['listing_title'];
+    // Absent, null or blank cites nothing, as a reader writes a field it has no value for.
+    if (cited === undefined || cited === null) continue;
+    if (typeof cited === 'string' && cited.trim() === '') continue;
+    const print = printOf(file);
+    const quoted =
+      typeof cited === 'string' && print !== null && printsTitle(print.cellTitles, cited);
+    if (!quoted) {
+      problems.push(
+        problem(
+          'schema',
+          `${LISTING_TITLE_UNQUOTED}: out/documents.json entry ${String(index)} cites a listing_title that is no title one of its cells prints whole; copy the Listing cell exactly, or cite none`,
+        ),
+      );
+    }
+    for (const [line, item] of ledger) {
+      const source = strOrNull(item['source_file']);
+      const entity = strOrNull(item['entity']);
+      if (source === null || entity === null || !sameDocument(source, file)) continue;
+      const kind = kinds.get(entity)?.kind ?? null;
+      if (kind !== null && PROPERTY_PROFILE_KINDS.has(kind)) continue;
+      problems.push(
+        problem(
+          'invariant',
+          `${LISTING_TITLE_NOT_RENTAL}: out/ledger.json item ${String(line)} is booked from a statement whose books cite a listing title to a place that is not a rental profile.json stages; book it to the rental the title names, or leave its entity null and step 4 asks`,
+        ),
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * The upload-hint gate (issue #900, check 6 above): the staging writes a reading's `hint_entity`
  * from the document row, and SKILL.md step 3 books a hinted document's lines there unless the
  * document names another of the person's places, when they stay unassigned and step 4 asks. A
  * line from a hinted reading that carries some other entity is refused unless the person chose that
@@ -9726,10 +10764,12 @@ function hintEntityProblems(workspace: string): Problem[] {
   return problems;
 }
 
-/** The prefixes of the typed-reading gate's two problems (issue #1766). */
+/** The prefixes of the typed-reading gate's problems (issues #1766 and #1791). */
 export const TYPED_READING_GATES = {
   total: 'typed_total_unmatched',
   unstated: 'typed_reading_unstated',
+  date: 'typed_date_unmatched',
+  vendor: 'typed_vendor_unmatched',
 } as const;
 
 interface TypedReading {
@@ -9737,6 +10777,10 @@ interface TypedReading {
   readonly totalCents: bigint | null;
   /** A typed page leaves its vendor or its date not given. */
   readonly unstated: boolean;
+  /** The days the typed pages give, as `isoDate` reads them; a page's date left null or unreadable as a day adds none. */
+  readonly days: ReadonlySet<string>;
+  /** The vendor or payer the typed pages give, as `entityNameKey` folds names; a page's vendor left null adds none. */
+  readonly names: ReadonlySet<string>;
 }
 
 /** The staged readings whose pages carry the code-built `typed_by_person`, by file stem. */
@@ -9752,47 +10796,92 @@ function stagedTypedReadingsOf(workspace: string): Map<string, TypedReading> {
     if (pages.length === 0) continue;
     let totalCents: bigint | null = 0n;
     let unstated = false;
+    const days = new Set<string>();
+    const names = new Set<string>();
     for (const page of pages) {
       const fields = recordOf(page['fields']);
       const total = strOrNull(fields?.['total']);
       const cents = total === null ? null : absoluteCents(total);
       totalCents = totalCents === null || cents === null ? null : totalCents + cents;
-      if (strOrNull(fields?.['vendor_or_payer']) === null) unstated = true;
-      if (strOrNull(fields?.['document_date']) === null) unstated = true;
+      const vendor = strOrNull(fields?.['vendor_or_payer']);
+      if (vendor === null) unstated = true;
+      else names.add(entityNameKey(vendor));
+      const date = strOrNull(fields?.['document_date']);
+      if (date === null) unstated = true;
+      else {
+        const day = isoDate(date);
+        if (day !== null) days.add(day);
+      }
     }
-    typed.set(name.slice(0, -'.json'.length), { totalCents, unstated });
+    typed.set(name.slice(0, -'.json'.length), { totalCents, unstated, days, names });
   }
   return typed;
 }
 
 /**
- * The typed-reading gate (issue #1766): a person's typed value is never silently changed. What
- * this run takes from a reading the person typed — its ledger lines, donations, home costs and the
- * tax payments it is the payment evidence of — nets, in cents, to the total they typed; and when they left its vendor or date not given, a `note` finding cites the document or
- * one of those lines for the accountant. A document this run books nothing from is not held. The importer's re-check runs
- * this same function over the rebuilt readings. The messages name the reading's file, never a
- * figure.
+ * The typed-reading gate (issues #1766 and #1791): a person's typed value is never silently
+ * changed. What this run takes from a reading the person typed — its ledger lines, donations, home
+ * costs and the tax payments it is the payment evidence of — nets, in cents, to the total they
+ * typed, is dated the day they typed (`isoDate` reads both sides, so a day's spelling is no change)
+ * and, where the kind carries a name, carries the vendor or payer they typed (`entityNameKey` folds
+ * both sides, so a name's case and spacing are no change); a home cost or a tax payment carries no
+ * name field and is asked its day only. When they left its vendor or date not given, a `note`
+ * finding cites the document or one of those lines for the accountant, and no anchor asks for what
+ * was not typed. A typed value that reads as no day or no name anchors nothing. A document this run
+ * books nothing from is not held. The importer's re-check runs this same function over the rebuilt
+ * readings. The messages name the reading's file, never a figure, a date or a name.
  */
 function typedReadingProblems(workspace: string): Problem[] {
   const typed = stagedTypedReadingsOf(workspace);
   if (typed.size === 0) return [];
   // Signed, so a discount or refund line nets against the charge; the total is compared unsigned.
-  const booked = new Map<string, { cents: bigint | null; ids: Set<string> }>();
-  const take = (source: unknown, rawAmount: unknown, id: unknown): void => {
+  // `days` holds each booked entry's day as `isoDate` reads it, null when absent or no calendar
+  // day; `names` holds each booked entry's folded vendor or organization, null when not given.
+  const booked = new Map<
+    string,
+    {
+      cents: bigint | null;
+      ids: Set<string>;
+      days: Set<string | null>;
+      names: Set<string | null>;
+    }
+  >();
+  // `vendor` is null for a kind that carries no name field, so the anchor asks it nothing.
+  const take = (
+    source: unknown,
+    rawAmount: unknown,
+    id: unknown,
+    rawDate: unknown,
+    vendor: { readonly name: unknown } | null,
+  ): void => {
     const file = strOrNull(source);
     const stem = file === null ? null : stemOf(file);
     if (stem === null || !typed.has(stem)) return;
     const amount = strOrNull(rawAmount);
     const cents = amount === null ? null : readingTotalCents(amount);
-    const prior = booked.get(stem) ?? { cents: 0n, ids: new Set<string>() };
+    const prior = booked.get(stem) ?? {
+      cents: 0n,
+      ids: new Set<string>(),
+      days: new Set<string | null>(),
+      names: new Set<string | null>(),
+    };
     const lineId = strOrNull(id);
     if (lineId !== null) prior.ids.add(lineId);
+    const date = strOrNull(rawDate);
+    prior.days.add(date === null ? null : isoDate(date));
+    if (vendor !== null) {
+      const name = strOrNull(vendor.name);
+      prior.names.add(name === null ? null : entityNameKey(name));
+    }
     booked.set(stem, {
       cents: prior.cents === null || cents === null ? null : prior.cents + cents,
       ids: prior.ids,
+      days: prior.days,
+      names: prior.names,
     });
   };
-  for (const [, item] of ledgerItemsOf(workspace)) take(item.source_file, item.amount, item.id);
+  for (const [, item] of ledgerItemsOf(workspace))
+    take(item.source_file, item.amount, item.id, item.date, { name: item.vendor });
   // The other files a document's figure is recorded in: a donation and a home cost by their
   // `source_file`, a tax payment by its payment evidence. A payment's `bill_source` gives only
   // the parcels' weights, so no amount is taken from the bill.
@@ -9800,10 +10889,12 @@ function typedReadingProblems(workspace: string): Problem[] {
     listOf(loadJson(join(workspace, 'out', name)))
       .map(recordOf)
       .filter((entry): entry is Json => entry !== null);
-  for (const entry of outEntries(OPTIONAL_DONATIONS)) take(entry.source_file, entry.amount, null);
-  for (const entry of outEntries(OPTIONAL_HOME_COSTS)) take(entry.source_file, entry.amount, null);
+  for (const entry of outEntries(OPTIONAL_DONATIONS))
+    take(entry.source_file, entry.amount, null, entry.date, { name: entry.organization });
+  for (const entry of outEntries(OPTIONAL_HOME_COSTS))
+    take(entry.source_file, entry.amount, null, entry.date, null);
   for (const entry of outEntries(OPTIONAL_TAX_PAYMENTS)) {
-    take(entry['payment_source'], entry.amount, null);
+    take(entry['payment_source'], entry.amount, null, entry.date, null);
   }
   // A `note` only: another kind citing the line (a method comparison) says nothing of the gap.
   const cites = listOf(loadJson(join(workspace, 'out', 'findings.json')))
@@ -9834,6 +10925,161 @@ function typedReadingProblems(workspace: string): Problem[] {
         ),
       );
     }
+    if (
+      reading.days.size > 0 &&
+      [...lines.days].some((day) => day === null || !reading.days.has(day))
+    ) {
+      problems.push(
+        problem(
+          'invariant',
+          `${TYPED_READING_GATES.date}: what this run books from extractions/${stem}.json, which the person typed, is not dated the day its typed reading gives; book it with that day (staged-readings.md)`,
+        ),
+      );
+    }
+    if (
+      reading.names.size > 0 &&
+      [...lines.names].some((name) => name === null || !reading.names.has(name))
+    ) {
+      problems.push(
+        problem(
+          'invariant',
+          `${TYPED_READING_GATES.vendor}: what this run books from extractions/${stem}.json, which the person typed, does not carry the vendor or payer its typed reading gives; copy it as typed (staged-readings.md)`,
+        ),
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * The shapes the importer's writes hold, judged here by the same functions (`write-shapes.ts`) so
+ * the agent's build refuses what the import would: the entity entries' day counts, services note
+ * and parcels, the vehicle entries' first business use and carried depreciation, the findings' text,
+ * every ledger id a finding or question cites, and each web value's saved page and url. Every
+ * sentence names the file, the entry and the rule, never a value.
+ */
+function writeShapeProblems(
+  workspace: string,
+  skillDir: string,
+  knownIds?: readonly string[],
+): Problem[] {
+  const out = join(workspace, 'out');
+  const problems: Problem[] = [];
+  const profile = resolvedProfileOf(workspace, skillDir);
+  if (profile !== null) {
+    const entities = Array.isArray(profile.entities) ? profile.entities : [];
+    for (const [index, raw] of entities.entries()) {
+      const entry = recordOf(raw);
+      const rule = entry === null ? null : entityFieldProblem(entry);
+      if (rule !== null) {
+        problems.push(
+          problem('schema', `profile.resolved.json entity entry ${String(index)} ${rule}`),
+        );
+      }
+    }
+    const usedTogether = vehiclesUsedTogetherProblem(profile);
+    if (usedTogether !== null)
+      problems.push(problem('schema', `profile.resolved.json ${usedTogether}`));
+    const stagedVehicles = recordOf(loadJson(join(workspace, 'profile.json')))?.vehicles;
+    const stagedVehicleKeys = new Set(
+      (Array.isArray(stagedVehicles) ? stagedVehicles : []).flatMap((staged) => {
+        const key = strOrNull(recordOf(staged)?.key);
+        return key === null ? [] : [key];
+      }),
+    );
+    const vehicles = Array.isArray(profile.vehicles) ? profile.vehicles : [];
+    const seenDescriptions = new Set<string>();
+    for (const [index, raw] of vehicles.entries()) {
+      const entry = recordOf(raw);
+      if (entry === null) continue;
+      const descriptionRule = vehicleDescriptionProblem(entry, seenDescriptions);
+      if (descriptionRule !== null) {
+        problems.push(
+          problem(
+            'schema',
+            `profile.resolved.json vehicle entry ${String(index)} ${descriptionRule}`,
+          ),
+        );
+      }
+      const key = strOrNull(entry.key);
+      const rule = vehicleFieldProblem(entry, key === null || !stagedVehicleKeys.has(key));
+      if (rule !== null) {
+        problems.push(
+          problem('schema', `profile.resolved.json vehicle entry ${String(index)} ${rule}`),
+        );
+      }
+      const uses = Array.isArray(entry.uses) ? entry.uses : [];
+      for (const [useIndex, rawUse] of uses.entries()) {
+        const use = recordOf(rawUse);
+        const milesRule = use === null ? null : vehicleUseMilesProblem(use);
+        if (milesRule !== null) {
+          problems.push(
+            problem(
+              'schema',
+              `profile.resolved.json vehicle entry ${String(index)} use ${String(useIndex)} ${milesRule}`,
+            ),
+          );
+        }
+      }
+    }
+  }
+  const listOf = (name: string): [number, Json][] => {
+    const value = loadJson(join(out, name));
+    return (Array.isArray(value) ? value : []).flatMap((raw, index): [number, Json][] => {
+      const entry = recordOf(raw);
+      return entry === null ? [] : [[index, entry]];
+    });
+  };
+  const ledger = listOf(REQUIRED_LEDGER);
+  for (const [index, item] of ledger) {
+    const rule = ledgerItemShapeProblem(item);
+    if (rule !== null)
+      problems.push(problem('schema', `ledger.json item ${String(index)} ${rule}`));
+  }
+  for (const [index, change] of listOf('ledger_changes.json')) {
+    const rule = ledgerChangeValueProblem(change);
+    if (rule !== null) {
+      problems.push(problem('schema', `ledger_changes.json entry ${String(index)} ${rule}`));
+    }
+  }
+  const known = new Set<string>(knownIds ?? knownLedgerIds(workspace));
+  for (const [, item] of ledger) {
+    const id = strOrNull(item.id);
+    if (id !== null) known.add(id);
+  }
+  const findings = listOf('findings.json');
+  for (const [index, finding] of findings) {
+    const rule = findingMessageProblem(finding);
+    if (rule !== null)
+      problems.push(problem('schema', `findings.json item ${String(index)} ${rule}`));
+  }
+  for (const [file, entries] of [
+    ['findings.json', findings],
+    ['questions.json', listOf('questions.json')],
+  ] as const) {
+    for (const [index, entry] of entries) {
+      if (citesUnknownLedgerId(entry.cites, known)) {
+        problems.push(
+          problem(
+            'schema',
+            `${file} item ${String(index)} cites a ledger id the union does not carry`,
+          ),
+        );
+      }
+    }
+  }
+  const webValues = listOf('web_values.json');
+  for (const [index, entry] of webValues) {
+    const rule = webValueAnchorProblem(out, entry);
+    if (rule !== null)
+      problems.push(problem('invariant', `web_values.json entry ${String(index)} ${rule}`));
+  }
+  for (const [index, entry] of webValues) {
+    const url = strOrNull(entry.url);
+    const reason = url === null ? null : urlIdentifierReason(url);
+    if (reason !== null) {
+      problems.push(problem('identifier', `web_values.json entry ${String(index)} url ${reason}`));
+    }
   }
   return problems;
 }
@@ -9860,10 +11106,14 @@ export function checkOutputs(
   for (const match of schemaProblems(join(workspace, 'out'))) problems.push(match);
   for (const match of profileProblems(workspace)) problems.push(match);
   for (const match of profileVehicleProblems(workspace, skillDir, rules)) problems.push(match);
+  for (const match of vehicleLogProblems(workspace, skillDir)) problems.push(match);
   for (const match of profileHomeOfficeProblems(workspace, skillDir)) problems.push(match);
   for (const match of stagedAssetsCarriedProblems(workspace, skillDir)) problems.push(match);
+  for (const match of businessUseShareProblems(workspace, skillDir)) problems.push(match);
+  for (const match of personRecordedAssetFactProblems(workspace, skillDir)) problems.push(match);
   for (const match of assetKindProblems(workspace, skillDir)) problems.push(match);
   for (const match of profileFactsHonoured(workspace, skillDir)) problems.push(match);
+  for (const match of inventoryFactsHonoured(workspace, skillDir)) problems.push(match);
   for (const match of coverageProblems(workspace)) problems.push(match);
   for (const match of inboxReferenceProblems(workspace)) problems.push(match);
   for (const match of sourceFileSpellingProblems(workspace)) problems.push(match);
@@ -9874,11 +11124,16 @@ export function checkOutputs(
   for (const match of ledgerLineTableProblems(workspace, rules)) problems.push(match);
   for (const match of hintEntityProblems(workspace)) problems.push(match);
   for (const match of typedReadingProblems(workspace)) problems.push(match);
-  for (const match of twoRentalsStatementProblems(workspace, skillDir)) problems.push(match);
+  // What each document prints, read once for both listing checks.
+  const printOf = documentPrintsOf(workspace, skillDir, rules.dir);
+  for (const match of statementListingProblems(workspace, printOf)) problems.push(match);
+  for (const match of listingTitleCitedProblems(workspace, printOf)) problems.push(match);
   for (const match of outsideYearFindingProblems(workspace)) problems.push(match);
   for (const match of settledChangeProblems(workspace, skillDir)) problems.push(match);
   for (const match of passThroughOwedProblems(workspace, skillDir)) problems.push(match);
   for (const match of waitingLinesUnaskedProblems(workspace, skillDir)) problems.push(match);
+  for (const match of incomeDocumentCitedProblems(workspace)) problems.push(match);
+  for (const match of incomeFormNamedProblems(workspace)) problems.push(match);
   for (const match of questionCitesMovedLineProblems(workspace, skillDir)) problems.push(match);
   for (const match of travelLinesUnaskedProblems(workspace, skillDir)) problems.push(match);
   for (const match of unpointedPlacementProblems(workspace)) problems.push(match);
@@ -9895,6 +11150,7 @@ export function checkOutputs(
   for (const match of taxPaymentsProblems(workspace, skillDir, rules)) problems.push(match);
   for (const match of homeCostsProblems(workspace, rules)) problems.push(match);
   for (const match of homeOfficeOpenItemProblems(workspace, skillDir)) problems.push(match);
+  for (const match of vehicleSplitFindingProblems(workspace, skillDir)) problems.push(match);
   for (const match of purchaseLandValueProblems(workspace)) problems.push(match);
   for (const match of purchaseBasisReadingProblems(workspace, skillDir)) problems.push(match);
   for (const match of textAnswerArmProblems(workspace, skillDir)) problems.push(match);
@@ -9909,6 +11165,7 @@ export function checkOutputs(
   for (const match of unstagedEntityProblems(workspace)) problems.push(match);
   for (const match of scheduleMoveProblems(workspace, rules)) problems.push(match);
   for (const match of webValuesProblems(workspace, rules.dir, rulesCovered)) problems.push(match);
+  for (const match of writeShapeProblems(workspace, skillDir, knownIds)) problems.push(match);
   // Last, so a NUL a gate above already names (a question prompt, as schema) keeps its code first.
   for (const match of nulProblems(workspace)) problems.push(match);
   return {

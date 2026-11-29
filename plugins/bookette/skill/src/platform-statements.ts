@@ -1,21 +1,17 @@
-// The platform payout-statement figures (epic #1017, issue #1106): the one pure
-// function that turns a matched statement grid into the books' figures — gross,
-// net, and one sum per books kind — with every cell read through money.ts and
-// no arithmetic of its own (decision records 0019 item 1 and 0033: code computes
-// spreadsheet figures, never a model estimate). The agent runs it as
-// `platform_statement.js` over one staged reading, and the output gate re-runs
-// it in-process over the same grid, so a rules correction applies on the next
-// computation with no cached total and the import check is the same re-run 0033
-// requires. Its rules input is the rules data of rules/tyNNNN/platform_statements/
-// (issue #1108), whose closed vocabularies are shared from the checker's own
-// module — never a second list.
+// The platform payout-statement figures (epic #1017, issue #1106): the one pure function that
+// turns a matched statement grid into the books' figures — gross, net and one sum per books kind —
+// with every cell read through money.ts and no arithmetic of its own (decision records 0019 item 1
+// and 0033: code computes spreadsheet figures, never a model estimate). The agent runs it as
+// `platform_statement.js`, and the output gate re-runs it in-process over the same grid with no
+// cached total, so a rules correction applies on the next computation and the import check is the
+// re-run 0033 requires; its rules input is rules/tyNNNN/platform_statements/ (#1108), whose closed
+// vocabularies are shared from the checker's own module — never a second list.
 //
-// Nothing here writes, prints or throws into a caller's face: the figure
-// function answers a typed result, and the one caller that must never fail (the
-// read job's pre-reserve match) gets a total function whose every failure is a
-// null. Rejection messages name the rules data and cell addresses — a missing
-// column by its rules name, an unexpected column by count, a cell by row and
-// column name — never a grid value, a guest name or an amount (invariant 6).
+// Nothing here writes or prints. The rules loaders throw (an unreadable directory, unparseable
+// JSON, or a shape error naming the fact); the figure function answers a typed result; and
+// `statementMatchOf`, the read job's pre-reserve match that must never fail, answers null on every
+// failure. Rejection messages name the rules data and cell
+// addresses, never a grid value, a guest name or an amount (invariant 6).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -37,6 +33,8 @@ export type StatementColumn = {
   readonly name: string;
   readonly kind: string;
   readonly confidence: string;
+  /** Whether the column's cells print a rental listing's title (decision record 0190). */
+  readonly listingTitle: boolean;
 };
 
 /** A gross or net reference: the columns it sums, scoped to row classes when named. A gross
@@ -78,12 +76,14 @@ export type StatementReconcile =
   | { readonly closed: false; readonly reason: StatementReconcileReason };
 
 /** One declared anchor (#1107): a summary document whose gross should equal the history
- *  document's gross plus the deposit money its claim rows carry. */
+ *  document's gross plus the deposit money its claim rows carry. `claimDate` names the history
+ *  column a claim row's date prints in, null when the rules name none. */
 export type StatementAnchor = {
   readonly name: string;
   readonly summary: string;
   readonly history: string;
   readonly claimRow: string;
+  readonly claimDate: string | null;
 };
 
 /** One declared document of a platform statements file, as the function reads it. */
@@ -213,6 +213,10 @@ function anchorsOf(raw: unknown, label: string): readonly StatementAnchor[] {
       summary: nonEmptyStringOf(entry['summary'], 'an anchor must carry a summary document'),
       history: nonEmptyStringOf(entry['history'], 'an anchor must carry a history document'),
       claimRow: nonEmptyStringOf(entry['claim_row'], 'an anchor must carry a claim_row value'),
+      claimDate:
+        entry['claim_date'] === undefined
+          ? null
+          : nonEmptyStringOf(entry['claim_date'], 'an anchor claim_date must name a column'),
     };
   });
 }
@@ -239,6 +243,7 @@ function documentOf(raw: unknown): StatementDocument {
   const columns: StatementColumn[] = raw['columns'].map((entry) => {
     if (!isRecord(entry)) throw new Error('a column must be an object');
     const { name, kind, confidence } = entry;
+    const listingTitle = entry['listing_title'] === true;
     if (typeof name !== 'string' || name === '') throw new Error('a column must carry a name');
     if (typeof kind !== 'string' || !KINDS.includes(kind)) {
       throw new Error(`column ${name} carries a kind outside the known column kinds`);
@@ -246,7 +251,10 @@ function documentOf(raw: unknown): StatementDocument {
     if (typeof confidence !== 'string' || !CONFIDENCES.includes(confidence)) {
       throw new Error(`column ${name} carries a confidence outside the known confidences`);
     }
-    return { name, kind, confidence };
+    if (listingTitle && kind !== 'metadata') {
+      throw new Error(`column ${name} marks a listing title on a column that is not metadata`);
+    }
+    return { name, kind, confidence, listingTitle };
   });
   let rows: StatementRows | null = null;
   if (raw['rows'] !== undefined) {
@@ -268,6 +276,18 @@ function documentOf(raw: unknown): StatementDocument {
   const gross = referenceOf(raw['gross']);
   const net = referenceOf(raw['net']);
   if (net !== null && net.carries.length > 0) throw new Error('a net block carries nothing');
+  for (const [label, block] of [
+    ['gross', gross],
+    ['net', net],
+  ] as const) {
+    for (const name of block?.columns ?? []) {
+      if (!columns.some((column) => column.name === name)) {
+        throw new Error(
+          `the ${label} reference names ${name}, which is no declared column of its document`,
+        );
+      }
+    }
+  }
   for (const name of gross?.carries ?? []) {
     const kind = columns.find((column) => column.name === name)?.kind;
     if (kind === undefined || !CARRIED_KINDS.includes(kind)) {
@@ -372,6 +392,27 @@ export type StatementBlock = {
   readonly document: string;
   readonly grid: readonly (readonly string[])[];
 };
+
+/**
+ * The listing titles a code-read statement prints (decision record 0190): the non-blank cells of
+ * its grid under the columns its layout marks `listing_title`, read by the layout's own header
+ * names (a mapped grid is projected onto them). None when the rules no longer declare the layout.
+ */
+export function statementListingTitles(block: StatementBlock, rulesDir: string): string[] {
+  const document = statementDocumentOf(rulesDir, block.platform, block.document);
+  if (document === null) return [];
+  const [header, ...rows] = block.grid;
+  const marked = new Set(
+    document.columns.filter((column) => column.listingTitle).map((column) => column.name),
+  );
+  const at = (header ?? []).flatMap((name, index) => (marked.has(name.trim()) ? [index] : []));
+  return rows.flatMap((row) =>
+    at.flatMap((index) => {
+      const cell = row[index];
+      return cell === undefined || cell.trim() === '' ? [] : [cell];
+    }),
+  );
+}
 
 /** The block a staged reading carries, or null when the value is not exactly that shape: the
  *  three keys and nothing else, every cell a string — the validator is the fail-closed check
@@ -1020,11 +1061,15 @@ export function reconcileStatement(
       if (typeof cents !== 'bigint') return null; // The recompute refused; never reached.
       const signed = cents * sign;
       termsCents += signed;
-      const key = outcomeKeyOf(klass, column.kind);
-      kindCents.set(key, (kindCents.get(key) ?? 0n) + signed);
+      for (const key of outcomeKeyOf(document, klass, column)) {
+        kindCents.set(key, (kindCents.get(key) ?? 0n) + signed);
+      }
     }
   }
-  const kinds = outcomeKinds(kindCents, reconcile.equals);
+  // A mismatch always names a figure: when no term's money feeds a printed one, the net the
+  // statement compares against.
+  const fed = outcomeKinds(kindCents, reconcile.equals);
+  const kinds = fed.length > 0 ? fed : ['net'];
   // A grid whose figure recompute prints nothing carries no evidence either way: the mismatch,
   // not a matched bill on a blank grid, and the kinds name the net it would have taken.
   if (figures.figures.length === 0) return { kind: 'mismatch', kinds: ['net'] };
@@ -1041,6 +1086,37 @@ export function reconcileStatement(
     return termsCents === netCents ? { kind: 'matched' } : { kind: 'mismatch', kinds };
   }
   return termsCents === 0n ? { kind: 'matched' } : { kind: 'mismatch', kinds };
+}
+
+/**
+ * The tax a platform collected and remitted itself inside a statement's gross (decision record
+ * 0190): its gross block's carried `tax-platform-remitted` columns over the rows the gross reads —
+ * the cells `computeStatementFigures` prints in the fee figure — with their column names. Null
+ * when the gross carries no such column, or when the recompute refuses the grid. Pure.
+ */
+export function carriedPlatformTax(
+  grid: StatementGrid,
+  document: StatementDocument,
+): { readonly columns: readonly string[]; readonly cents: bigint } | null {
+  const gross = document.gross;
+  if (gross === null || !computeStatementFigures(grid, document).ok) return null;
+  const columns = document.columns
+    .filter(
+      (column) => column.kind === 'tax-platform-remitted' && gross.carries.includes(column.name),
+    )
+    .map((column) => column.name);
+  if (columns.length === 0) return null;
+  const positions = positionsOf(grid);
+  let cents = 0n;
+  for (const { klass, row, gridIndex } of walkedRows(grid, document, positions)) {
+    if (gross.rows !== null && (klass === null || !gross.rows.includes(klass))) continue;
+    for (const name of columns) {
+      const cell = cellCents(row, positions.get(name) ?? -1, name, gridIndex + 1);
+      if (typeof cell !== 'bigint') return null; // The recompute refused; never reached.
+      cents += cell;
+    }
+  }
+  return { columns, cents };
 }
 
 /** The reconciliation outcome: matched, mismatched by figure key with no cents anywhere, or the
@@ -1103,11 +1179,40 @@ function referenceCents(
   return total;
 }
 
-/** The outcome kind one (row class, column kind) pair reports: the same re-keying the figure
- *  function prints, with a gross-component column reported as the `gross` figure it feeds. */
-function outcomeKeyOf(klass: string | null, kind: string): string {
-  const key = figureKeyOf(klass, kind);
-  return key === 'gross-component' ? 'gross' : key;
+/** The printed figure one (row class, column) pair's money lands in, walked the way
+ *  `computeStatementFigures` walks it: a carried cell on a gross row is the fee (a carried
+ *  pass-through the gross), a block's own pair its block's figure, a refund, adjustment or deposit
+ *  row's net cell its class's figure, and any other cell its kind's figure (a metadata term its
+ *  `metadata` kind, named so the cash column it reads still shows); a carried column the gross
+ *  also sums feeds both the gross and the fee — or none where the figure
+ *  function prints a money cell nowhere (a block-owned kind's residue, a non-net cell of a
+ *  net-cells row), so a mismatch never names a money figure the cell does not feed. */
+function outcomeKeyOf(
+  document: StatementDocument,
+  klass: string | null,
+  column: StatementColumn,
+): readonly string[] {
+  const scoped = (block: StatementReference | null): boolean =>
+    block !== null &&
+    block.columns.includes(column.name) &&
+    (block.rows === null || (klass !== null && block.rows.includes(klass)));
+  const gross = document.gross;
+  const inGross =
+    gross !== null && (gross.rows === null || (klass !== null && gross.rows.includes(klass)));
+  if (gross?.carries.includes(column.name) === true && inGross) {
+    if (column.kind === 'pass-through') return ['gross'];
+    return scoped(gross) ? ['gross', 'fee'] : ['fee'];
+  }
+  if (scoped(gross)) return ['gross'];
+  if (scoped(document.net)) return ['net'];
+  if (klass !== null && NET_CELLS_ROW_CLASSES.includes(klass)) {
+    const netCell = column.kind === 'net' || document.net?.columns.includes(column.name) === true;
+    return netCell ? [figureKeyOf(klass, column.kind)] : [];
+  }
+  const key = figureKeyOf(klass, column.kind);
+  return key === column.kind && (column.kind === 'gross-component' || column.kind === 'net')
+    ? []
+    : [key];
 }
 
 /** The outcome kinds in figure order: gross first, the money kinds in vocabulary order, net

@@ -15,7 +15,8 @@
 /** The two schedules a line table carries. */
 export type CategorySchedule = 'C' | 'E';
 
-/** A line's kind, derived from its line: `line_items` carries no kind column. */
+/** A line's side of the form, derived from its line: `line_items` carries no kind column. An
+ *  income reduction (C 2) is on the income side, so a pick moves a line between 1, 2 and 6. */
 export type CategoryKind = 'expense' | 'income';
 
 /** The tie names the rules data may mark, those of decision record 0011 item 3. */
@@ -26,6 +27,8 @@ export type TreatmentTieName = (typeof TREATMENT_TIE_NAMES)[number];
 export interface ScheduleLinesTable {
   readonly lines: Readonly<Record<CategorySchedule, ReadonlyMap<string, string>>>;
   readonly incomeLines: Readonly<Record<CategorySchedule, ReadonlySet<string>>>;
+  /** Positive amounts that reduce income (C 2); on the income side of a pick, signed by Abacus. */
+  readonly incomeReductions: Readonly<Record<CategorySchedule, ReadonlySet<string>>>;
   readonly ties: Readonly<Record<CategorySchedule, ReadonlyMap<string, TreatmentTieName>>>;
 }
 
@@ -48,7 +51,7 @@ function isTieName(value: unknown): value is TreatmentTieName {
 
 /**
  * Parses a year's `schedule_lines.json`, or null when its `C` or `E` table is missing or carries a
- * non-string label, `income_lines` names a line its table lacks, or `treatment_ties` marks a line
+ * non-string label, `income_lines` or `income_reductions` names a line its table lacks (or a line is in both), or `treatment_ties` marks a line
  * its table lacks or names a tie outside `TREATMENT_TIE_NAMES`. An absent `treatment_ties` marks
  * no tie. Keys beyond these four are ignored.
  */
@@ -56,9 +59,11 @@ export function scheduleLinesTableOf(value: unknown): ScheduleLinesTable | null 
   if (!isRecord(value)) return null;
   const income = value['income_lines'];
   const ties = value['treatment_ties'] ?? {};
-  if (!isRecord(income) || !isRecord(ties)) return null;
+  const reductions = value['income_reductions'] ?? {};
+  if (!isRecord(income) || !isRecord(ties) || !isRecord(reductions)) return null;
   const lines = {} as Record<CategorySchedule, Map<string, string>>;
   const incomeLines = {} as Record<CategorySchedule, Set<string>>;
+  const incomeReductions = {} as Record<CategorySchedule, Set<string>>;
   const tieLines = {} as Record<CategorySchedule, Map<string, TreatmentTieName>>;
   for (const schedule of SCHEDULES) {
     const table = value[schedule];
@@ -75,6 +80,13 @@ export function scheduleLinesTableOf(value: unknown): ScheduleLinesTable | null 
       if (typeof line !== 'string' || !labels.has(line)) return null;
       incomeSet.add(line);
     }
+    const listedReductions = reductions[schedule] ?? [];
+    if (!Array.isArray(listedReductions)) return null;
+    const reductionSet = new Set<string>();
+    for (const line of listedReductions as unknown[]) {
+      if (typeof line !== 'string' || !labels.has(line) || incomeSet.has(line)) return null;
+      reductionSet.add(line);
+    }
     const marked = ties[schedule] ?? {};
     if (!isRecord(marked)) return null;
     const tieMap = new Map<string, TreatmentTieName>();
@@ -84,9 +96,10 @@ export function scheduleLinesTableOf(value: unknown): ScheduleLinesTable | null 
     }
     lines[schedule] = labels;
     incomeLines[schedule] = incomeSet;
+    incomeReductions[schedule] = reductionSet;
     tieLines[schedule] = tieMap;
   }
-  return { lines, incomeLines, ties: tieLines };
+  return { lines, incomeLines, incomeReductions, ties: tieLines };
 }
 
 /** The kind of a line on its schedule, or null when the schedule's table does not hold it. */
@@ -96,7 +109,9 @@ export function lineKindOf(
   line: string,
 ): CategoryKind | null {
   if (!table.lines[schedule].has(line)) return null;
-  return table.incomeLines[schedule].has(line) ? 'income' : 'expense';
+  return table.incomeLines[schedule].has(line) || table.incomeReductions[schedule].has(line)
+    ? 'income'
+    : 'expense';
 }
 
 /** A line number's place on its form: by its number, then its letter ('13a' after '13', before

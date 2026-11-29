@@ -46,7 +46,7 @@
   },
   {
     "kind": "missing_receipt",
-    "message": "Denver trip: no hotel or lodging receipt covers the nights of 2026-04-10 and 2026-04-11.",
+    "message": "Denver trip: no hotel or lodging receipt covers the nights of 2026-04-10 and 2026-04-11; no card or bank row charges the stay.",
     "cites": ["trip:denver_apr"],
     "gap": "lodging"
   },

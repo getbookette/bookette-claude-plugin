@@ -8,8 +8,9 @@
  * 1. Schema (`schema`): the file is a JSON object carrying exactly the declared
  *    keys - fail-closed on unknown keys, so a schema addition for the reader
  *    (#1106) is a small, deliberate checker change. A document declares
- *    non-empty columns; every column a name, a kind, a confidence and an
- *    optional sign from the closed vocabularies; provenance a non-empty list
+ *    non-empty columns; every column a name, a kind, a confidence, an
+ *    optional sign from the closed vocabularies and, on a metadata column, an
+ *    optional `listing_title: true` naming the cells that print a rental listing's title; provenance a non-empty list
  *    of { url, what } entries. The file also carries `payers` (issue #1107),
  *    a non-empty list of non-empty issuer phrases, and may carry `anchors`.
  * 2. References (`invariant`): every gross/net column reference names a
@@ -92,8 +93,9 @@ const DOCUMENT_KEYS = ['name', 'columns', 'gross', 'net', 'rows', 'segments', 'r
 const RECONCILE_CLOSED_KEYS = ['closed', 'equals', 'terms'];
 const RECONCILE_OPEN_KEYS = ['closed', 'reason'];
 const TERM_KEYS = ['column', 'rows', 'sign'];
-const ANCHOR_KEYS = ['name', 'summary', 'history', 'claim_row'];
-const COLUMN_KEYS = ['name', 'kind', 'confidence', 'sign', 'sign_note'];
+const ANCHOR_KEYS = ['name', 'summary', 'history', 'claim_row', 'claim_date'];
+const ANCHOR_REQUIRED_KEYS = ['name', 'summary', 'history', 'claim_row'];
+const COLUMN_KEYS = ['name', 'kind', 'confidence', 'sign', 'sign_note', 'listing_title'];
 const REFERENCE_KEYS = ['basis', 'columns', 'rows', 'carries'];
 const ROWS_KEYS = ['column', 'classes'];
 const SEGMENT_KEYS = ['name', 'rows', 'columns'];
@@ -279,13 +281,19 @@ function checkFile(
   checkProvenance(value, file, problems, banned);
 }
 
+/** A declared document as the anchors check reads it: its row values and its columns. */
+type DeclaredDocument = {
+  readonly values: Set<string>;
+  readonly columns: ReturnType<typeof declaredColumns>;
+};
+
 function checkDocuments(
   value: Json,
   path: string,
   problems: Problems,
   banned: readonly RegExp[],
-): Map<string, Set<string>> {
-  const declared = new Map<string, Set<string>>();
+): Map<string, DeclaredDocument> {
+  const declared = new Map<string, DeclaredDocument>();
   const documents = value['documents'];
   if (!Array.isArray(documents) || documents.length === 0) {
     problems.add('schema', `${path} documents`, 'must be a non-empty list');
@@ -305,7 +313,7 @@ function checkDocuments(
     const columns = declaredColumns(raw['columns'], at, problems, banned);
     const rows = declaredRowMap(raw['rows'], columns, at, problems);
     if (typeof name === 'string' && name.trim() !== '' && !declared.has(name)) {
-      declared.set(name, rows.values);
+      declared.set(name, { values: rows.values, columns });
     }
     checkReference(raw['gross'], 'gross', columns, rows.classes, at, problems);
     checkReference(raw['net'], 'net', columns, rows.classes, at, problems);
@@ -358,6 +366,16 @@ function declaredColumns(
     }
     if (typeof item['confidence'] !== 'string' || !CONFIDENCES.includes(item['confidence'])) {
       problems.add('schema', `${columnAt} confidence`, 'is outside the known confidences');
+    }
+    // A listing-title column (decision record 0190) is a text column whose cells name a rental
+    // listing, so only `true` on a metadata column.
+    const listingTitle = item['listing_title'];
+    if (listingTitle !== undefined && (listingTitle !== true || item['kind'] !== 'metadata')) {
+      problems.add(
+        'schema',
+        `${columnAt} listing_title`,
+        'is true on a metadata column, or absent',
+      );
     }
     const sign = item['sign'];
     if (sign !== undefined && (typeof sign !== 'string' || !SIGNS.includes(sign))) {
@@ -656,12 +674,13 @@ function checkReconcile(
   problems.add('schema', `${at} reconcile closed`, 'must be true or false');
 }
 
-/** The file's anchors (#1107): each names declared summary and history documents, and its
+/** The file's anchors (#1107): each names declared summary and history documents, its
  *  claim_row a value the history document's rows block declares - a platform label, the way
- *  segment row values are, so it is exempt from the policy scan. */
+ *  segment row values are, so it is exempt from the policy scan - and its optional claim_date a
+ *  metadata column the history document declares. */
 function checkAnchors(
   raw: unknown,
-  declared: Map<string, Set<string>>,
+  declared: Map<string, DeclaredDocument>,
   at: string,
   problems: Problems,
 ): void {
@@ -672,7 +691,9 @@ function checkAnchors(
   }
   for (const [index, item] of raw.entries()) {
     const anchorAt = `${at} anchors ${String(index)}`;
-    if (!isPlainObject(item) || !problems.keys(item, ANCHOR_KEYS, ANCHOR_KEYS, anchorAt)) continue;
+    if (!isPlainObject(item) || !problems.keys(item, ANCHOR_KEYS, ANCHOR_REQUIRED_KEYS, anchorAt)) {
+      continue;
+    }
     for (const field of ['name', 'summary', 'history', 'claim_row'] as const) {
       if (typeof item[field] !== 'string' || item[field].trim() === '') {
         problems.add('schema', `${anchorAt} ${field}`, 'must be a non-empty string');
@@ -693,12 +714,25 @@ function checkAnchors(
       typeof claimRow === 'string' &&
       claimRow.trim() !== '' &&
       typeof history === 'string' &&
-      !declared.get(history)?.has(claimRow)
+      !declared.get(history)?.values.has(claimRow)
     ) {
       problems.add(
         'invariant',
         `${anchorAt} claim_row`,
         "names no value the history document's rows block declares",
+      );
+    }
+    const claimDate = item['claim_date'];
+    if (claimDate === undefined) continue;
+    const dateColumn =
+      typeof claimDate === 'string' && typeof history === 'string'
+        ? declared.get(history)?.columns.get(claimDate)
+        : undefined;
+    if (dateColumn?.['kind'] !== 'metadata') {
+      problems.add(
+        'invariant',
+        `${anchorAt} claim_date`,
+        'names no metadata column the history document declares',
       );
     }
   }

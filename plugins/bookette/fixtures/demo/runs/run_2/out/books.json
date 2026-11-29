@@ -1338,6 +1338,14 @@
       "actual_cost": "497.90",
       "actual_cost_cents": 49790,
       "business_miles": "2840",
+      "total_miles": null,
+      "commuting_miles": null,
+      "personal_miles": null,
+      "unclassified_miles": null,
+      "miles_by_schedule": {
+        "C": "2840",
+        "E": "0"
+      },
       "miles_source": "stated",
       "trip_miles": 0,
       "trip_count": 0,
@@ -1348,6 +1356,7 @@
           "use": "odyssey_use",
           "entity": "ent_3",
           "business_miles": "2840",
+          "miles": "2840",
           "miles_source": "stated",
           "trip_miles": 0,
           "trip_count": 0,
@@ -1358,9 +1367,13 @@
           "steps": [
             "band 2026-01-01 to 2026-06-30: 2000 miles x 72.5 cents = 1450.00",
             "band 2026-07-01 to 2026-12-31: 840 miles x 76 cents = 638.40"
-          ]
+          ],
+          "schedule": "C",
+          "share": null
         }
       ],
+      "other_place_trips": 0,
+      "trips_beside": [],
       "steps": [
         "band 2026-01-01 to 2026-06-30: 2000 miles x 72.5 cents = 1450.00",
         "band 2026-07-01 to 2026-12-31: 840 miles x 76 cents = 638.40",

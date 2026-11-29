@@ -6,7 +6,7 @@
  */
 import { dayOrdinal } from '../dates';
 import { addCents, divideHalfUp, fmtCents } from '../money';
-import { incomeLinesOf, requireBook, type Book } from './schedules';
+import { incomeLinesOf, incomeReductionLinesOf, requireBook, type Book } from './schedules';
 import { asArray, asObject, intOrNull, strOrNull, type Json } from './values';
 
 export interface RentalUseInputs {
@@ -60,7 +60,10 @@ export function rentalUseRows(inputs: RentalUseInputs): { rows: Json[]; errors: 
     }
     const book = requireBook(books, entityKey);
     const schedule = strOrNull(entity.schedule);
-    const incomeLines = incomeLinesOf(scheduleLines, schedule);
+    const incomeLines = [
+      ...incomeLinesOf(scheduleLines, schedule),
+      ...incomeReductionLinesOf(scheduleLines, schedule),
+    ];
     const iAndTLines = new Set(asArray(interestAndTaxesLines[schedule ?? '']) as string[]);
     let operating = 0n;
     let interestTaxes = 0n;

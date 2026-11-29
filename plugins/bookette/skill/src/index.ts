@@ -75,7 +75,16 @@ export type {
 } from './verify-reading';
 // renderMarkdown is the books.md the build writes; a file-based importer renders the union's with it.
 export { buildBooks, renderMarkdown } from './scripts/build_books';
-export { stagedMileageBands, withStagedHomeOffice } from './scripts/profile';
+export type { UnmatchedEquipmentShare } from './abacus/equipment-shares';
+export {
+  stagedFoundEquipmentTest,
+  stagedMileageBands,
+  withStagedHomeOffice,
+} from './scripts/profile';
+export { TICKED_SINCE_READ, vehicleLogFills } from './scripts/vehicle_logs';
+// The sandbox's `pipeline.js build` as one call, for the books' end-to-end specs.
+export { build as pipelineBuild } from './scripts/pipeline';
+export type { VehicleLogFill } from './vehicle-logs';
 export { HOME_ORIGIN_DOCUMENTS } from './scripts/trip_gates';
 // The one way from a tax year to its rules directory (issue #989): `rules/ty<year>/`, with a
 // typed refusal for a year the skill does not carry; the year is the staged profile.json's.
@@ -94,6 +103,7 @@ export {
   exactCriterion,
   formTitle,
   k1FormOf,
+  MISSING_KINDS_TITLE,
   renderOpenItems,
   renderWorkbook,
   workbookModel,
@@ -129,8 +139,8 @@ export type { FxRateRow } from './scripts/parse_h10';
 export { parseTreasury } from './scripts/parse_treasury';
 export type { FxCurrencyMap, FxCurrencyMapEntry } from './scripts/parse_treasury';
 // The currency map's loader (plan task 10.7, ADR 0111 item 4) and the wide-CSV validator the
-// reference loader runs over the stored H.10 snapshot before parsing its per-currency series
-// (ADR 0111 item 4; a Fed reshape stops the load through its strict series validation).
+// reference loader runs over the stored H.10 snapshot's series; a Fed reshape stops the load
+// through its strict series validation.
 export { loadFxCurrencyMap } from './scripts/fx_map';
 export { vendorH10 } from './scripts/vendor_h10';
 export type { VendoredH10 } from './scripts/vendor_h10';
@@ -148,7 +158,7 @@ export type { LedgerItemStatus } from './ledger-status';
 export { FINDING_KINDS, FINDING_KIND_LABELS, findingKindOf } from './finding-kinds';
 export { distinctFindingIds } from './distinct-findings';
 export type { StoredFinding, StoredFindingCite } from './distinct-findings';
-// The run's closing summary (issue #1639): its file, its bound and its shape reader.
+// The run's closing summary (issue #1639).
 export { RUN_SUMMARY_FILE, RUN_SUMMARY_MAX_LENGTH, runSummaryOf } from './run-summary';
 export type { FindingKind } from './finding-kinds';
 // The question vocabulary (plan task 15.10, ADR 0104): the two kinds, the agent's own key shape, the
@@ -182,6 +192,8 @@ export type { QuestionKind } from './question-keys';
 export { REVIEW_MODE_FILE, reviewFileBody, reviewModeOf } from './review-mode';
 export type { ReviewMode } from './review-mode';
 export { endedMonthWords } from './ended-month';
+export { assetFactsWords, headerFactRows, payments1099Rows } from './header-facts';
+export type { HeaderFactRow, HeaderFactSource } from './header-facts';
 export { parseDec, toCents, fmtCents, readingTotalCents } from './money';
 // One ledger line's amount as a screen or a prompt prints it (issue #329): the Review screen's
 // wording for a line in its own currency.
@@ -207,7 +219,7 @@ export {
   vehicleLineStep,
 } from './comparison-words';
 export type { MilesFacts, MilesSource, VehicleBand, VehicleStep } from './comparison-words';
-export { vehicleMilesWords, vehicleUseEntities } from './abacus/vehicles';
+export { mergeProfileUses, vehicleMilesWords, vehicleUseEntities } from './abacus/vehicles';
 // The closed home-office vocabularies (issue #661): the cost kinds and uses a staged home cost
 // carries. check_outputs' gates read them and the importer refuses a word outside them.
 export { HOME_COST_KINDS, HOME_COST_USES } from './home-office';
@@ -228,6 +240,7 @@ export {
   ASSET_KINDS,
   CAPITAL_CONVENTIONS,
   CAPITAL_MISSING,
+  EQUIPMENT_SHARE_LIMIT,
   EXPENSE_LIMITS,
   LEDGER_TAGS,
   assetKindOf,
@@ -255,11 +268,11 @@ export type { BooksVersions } from './versions';
 // The platform payout-statement figures (epic #1017, issues #1106 and #1107): the read job's
 // pre-reserve match, the staged reading's block, and the one figure function the agent's script
 // and the output gate both run — arithmetic here, never a model estimate (0019 item 1, 0033) —
-// beside the pure net-reconciliation, anchor and 1099-K coverage checks the Report recomputes.
+// beside the pure net-reconciliation and anchor checks.
 export {
   anchorStatements,
+  carriedPlatformTax,
   computeStatementFigures,
-  coverForm1099K,
   loadStatementDocuments,
   mappedStatementBlock,
   matchStatementDocument,
@@ -274,15 +287,11 @@ export {
   supersetStatementReading,
 } from './platform-statements';
 export type {
-  BookedLineCandidate,
-  Form1099KCoverageRow,
-  Form1099KReading,
   StatementAnchor,
   StatementAnchorOutcome,
   StatementBlock,
   StatementColumn,
   StatementDocument,
-  StatementExtractionFigures,
   StatementFigure,
   StatementFigureProblem,
   StatementFiguresResult,

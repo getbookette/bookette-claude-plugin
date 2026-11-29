@@ -76,6 +76,14 @@
       {
         "source_url": "https://www.irs.gov/pub/irs-prior/f1040se--2025.pdf",
         "fetched": "2026-10-12"
+      },
+      {
+        "source_url": "https://www.irs.gov/pub/irs-prior/i1040sc--2025.pdf",
+        "fetched": "2026-11-28"
+      },
+      {
+        "source_url": "https://www.irs.gov/pub/irs-prior/i1040se--2025.pdf",
+        "fetched": "2026-11-28"
       }
     ],
     "depreciation.json": [

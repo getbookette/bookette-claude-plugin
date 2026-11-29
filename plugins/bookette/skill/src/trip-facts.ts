@@ -2,7 +2,9 @@
  * One trip checked against the rules a books run's trip gate holds it to. Its segments (decision
  * record 0132 item 7): at most `MAX_SEGMENTS`, every location naming a locality before its last
  * comma, every day a real ISO calendar day, no segment ending before it starts, every day inside
- * the workspace's tax year, and no two segments sharing a day. Its Trip log facts (the #1375 amendment): `validateTripFacts`. The gate
+ * the workspace's tax year, and no two segments sharing more than the day a leg hands off — the
+ * one day one segment ends and the next starts (a flight that lands the day it leaves; issue
+ * #2004). Its Trip log facts (the #1375 amendment): `validateTripFacts`. The gate
  * (`scripts/trip_gates.ts`) words its problems from these codes, and the Trips edit refuses a save
  * on them before it writes, so a trip the person saved never fails a later run's gate. A problem
  * names its code and the segment's index, never a value.
@@ -45,7 +47,8 @@ export type TripSegmentCode =
   | 'end_before_start'
   /** A day of another year than the workspace's tax year. */
   | 'outside_year'
-  /** Two segments of the trip share at least one day. */
+  /** Two segments of the trip share more than the hand-off day, or share one day that is not
+   *  one segment's end and the other's start. */
   | 'shared_day';
 
 export interface TripSegmentProblem {
@@ -80,11 +83,18 @@ export function validateTripSegments(
       problems.push({ code: 'outside_year', index });
     }
   }
+  // Two segments share at most the hand-off day: the one day one ends and the other starts (a
+  // leg that lands the day it leaves; two one-day stops of that day are the same hand-off). A
+  // wider overlap or a shared day no segment ends at (a one-day stop inside a longer one) is a
+  // `shared_day`, so no day belongs to two stops beyond the hand-off.
   const shared = segments.some((segment, index) =>
-    segments.some(
-      (other, otherIndex) =>
-        otherIndex > index && segment.start <= other.end && other.start <= segment.end,
-    ),
+    segments.some((other, otherIndex) => {
+      if (otherIndex <= index) return false;
+      const first = segment.start > other.start ? segment.start : other.start;
+      const last = segment.end < other.end ? segment.end : other.end;
+      if (first > last) return false;
+      return !(first === last && (segment.end === other.start || other.end === segment.start));
+    }),
   );
   if (shared) problems.push({ code: 'shared_day' });
   return problems;

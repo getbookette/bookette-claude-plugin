@@ -3,12 +3,12 @@
   "owner": {
     "name": "Bookette"
   },
-  "description": "Tax-year bookkeeping for 1099 workers, landlords and short-term rental hosts, kept in a folder on your machine.",
+  "description": "Bookette keeps Schedule C and E books for 1099 workers, landlords and short-term rental hosts.",
   "plugins": [
     {
       "name": "bookette",
       "source": "./plugins/bookette",
-      "description": "For 1099 workers, landlords and short-term rental hosts: turn receipts, statements and 1099s into Schedule C and E books for your accountant. Tax-year bookkeeping in your own Claude Code session, K-1s included. Every figure comes from calculation code, never from a model. Your files stay in a folder on your machine; nothing is uploaded to Bookette. Bookette does not prepare or file a return or give tax advice."
+      "description": "Bookette keeps Schedule C and E books for 1099 workers, landlords and short-term rental hosts. Drop in a tax year's receipts, invoices, bank and card statements, payout statements, 1099s and K-1s: your own Claude Code session keeps the Schedule C and Schedule E books for each business and rental property and sets each K-1 beside them, ready for your accountant. Every figure comes from deterministic calculation code, never from a model. Your files stay in a folder on your machine and nothing is uploaded to Bookette; no Social Security number is stored as a data field. Bookette keeps books: it does not prepare or file a return or give tax advice."
     }
   ]
 }

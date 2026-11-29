@@ -1,8 +1,8 @@
 # Bookette
 
-Bookette turns a tax year's paperwork into books. It serves 1099 workers, landlords and
-short-term rental hosts: drop in receipts, bank and card statements, 1099s and K-1s, and get
-books with Schedule C and Schedule E categories, ready for your accountant.
+Bookette keeps Schedule C and E books for 1099 workers, landlords and short-term rental hosts.
+Drop in a tax year's receipts, bank and card statements, 1099s and K-1s, and get books with
+Schedule C and Schedule E categories, ready for your accountant.
 
 Try asking:
 
@@ -24,10 +24,8 @@ code, never from a model.
 Your books and files stay in the tax-year folder on your machine, and Bookette receives
 nothing. Inside your tax-year folder, hooks confine each tool call and record your turns. The
 model work is your own Claude Code session's, so it processes what it reads under Claude Code's
-own terms. The plugin carries its own code and downloads nothing itself; during a run the
-session may fetch https pages on federal .gov domains: the plugin's confinement allows at most
-eight URLs a run and logs each in the folder's fetch log as a hash line. No Social Security
-number is stored as a data field.
+own terms. The plugin carries its own code and downloads nothing, and inside your tax-year
+folder its hooks refuse every web lookup. No Social Security number is stored as a data field.
 
 Requires Claude Code and Node.js 24 or later.
 

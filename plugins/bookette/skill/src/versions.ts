@@ -32,7 +32,12 @@ import { join } from 'node:path';
 // #1638/#1639 (task 42.2/42.3): a question carries `help`, and a run writes `out/summary.json`.
 // 14 is decision record 0189: a profile vehicle and a books.json vehicle row lose `entity` and
 // gain `uses`, one entry per place that uses the car, which carries the year's miles.
-export const OUTPUT_SCHEMA_VERSION = '14';
+// 15 is that record's several uses priced: a vehicle row gains `total_miles`, `commuting_miles`,
+// `personal_miles`, `unclassified_miles` and `miles_by_schedule`, a use row gains `miles`,
+// `schedule` and `share`, a use derived from a place's trips carries a null `use`, and a vehicle
+// row lists the trips of places with no use of it in `trips_beside` and counts, in
+// `other_place_trips`, the logged trips of other places its one use took.
+export const OUTPUT_SCHEMA_VERSION = '15';
 
 export interface BooksVersions {
   skillVersion: string;
@@ -51,7 +56,9 @@ export interface BooksVersions {
 // node_modules/ and per-tree pnpm-lock.yaml/pnpm-workspace.yaml pnpm writes at the root, and
 // the stamp must survive that bake — the stager runs versionsOf on the baked tree at every
 // run's start), the tests, the compiled output, the staged deploy tree itself (ADR 0102 — a
-// copy of this package, stamped at its source), and the task cache. Every other file must be
+// copy of this package, stamped at its source), the task cache, and bulk.tgz, the tarball of that
+// deploy tree's node_modules that `pnpm runner:image` rolls at the package root (a dependency
+// bundle like node_modules/, never skill content). Every other file must be
 // skill content — SKILL.md, reference/, the rules root's two files, src/, or a rules/ty*/
 // file — and versionsOf throws on anything else, so a new top-level file cannot silently fall
 // outside the stamp.
@@ -62,6 +69,7 @@ const EXCLUDED_ROOT_ENTRIES = new Set([
   'tsconfig.json',
   'tsconfig.build.json',
   'eslint.config.mjs',
+  'bulk.tgz',
 ]);
 const EXCLUDED_ROOT_DIRECTORIES = new Set(['test', 'dist', 'deploy', 'node_modules', '.turbo']);
 

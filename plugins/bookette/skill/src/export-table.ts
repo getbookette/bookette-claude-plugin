@@ -197,7 +197,9 @@ export function tableDate(cell: string, order: DateOrder): string | null {
     : calendarDay(year, Number(second), Number(first));
 }
 
-const GROUPED: Record<'.' | ',', RegExp> = {
+/** A plain number as a sheet prints it under a decimal mark: thousands groups, then up to two
+ *  places. The one shape every table reader of the skill parses numbers by. */
+export const GROUPED: Readonly<Record<'.' | ',', RegExp>> = {
   '.': /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/,
   ',': /^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/,
 };
@@ -297,6 +299,23 @@ function printOrderOf(isos: readonly string[]): PrintOrder {
   const first = isos[0] ?? '';
   const last = isos.at(-1) ?? '';
   return first < last ? 'ascending' : first > last ? 'descending' : 'either';
+}
+
+/**
+ * Whether the dates a declared order reads leave the rows unsorted where another order reads every
+ * cell and sorts them: the declared order is then the wrong one, though every cell parses.
+ */
+export function anotherOrderSorts(
+  isos: readonly string[],
+  cells: readonly string[],
+  declared: DateOrder,
+): boolean {
+  if (sorted(isos)) return false;
+  return DATE_ORDERS.some((order) => {
+    if (order === declared) return false;
+    const other = cells.map((cell) => tableDate(cell, order));
+    return other.every((iso): iso is string => iso !== null) && sorted(other);
+  });
 }
 
 /**
@@ -406,16 +425,14 @@ export function readExportTable(
     }
   if (rows.length === 0) problems.add('table_no_rows');
   const isos = rows.map((row) => row.iso);
-  if (!sorted(isos)) {
-    for (const order of DATE_ORDERS) {
-      if (order === table.date_order) continue;
-      const other = read.map((record) => tableDate(record[dateAt] ?? '', order));
-      const readsEvery = (isos: readonly (string | null)[]): isos is readonly string[] =>
-        isos.every((iso) => iso !== null);
-      if (readsEvery(other) && sorted(other)) {
-        problems.add('table_dates_unsorted');
-      }
-    }
+  if (
+    anotherOrderSorts(
+      isos,
+      read.map((record) => record[dateAt] ?? ''),
+      table.date_order,
+    )
+  ) {
+    problems.add('table_dates_unsorted');
   }
   const amounts = rows.map((row) => row.cents);
   if (columns.balance !== null && rows.length > 0) {

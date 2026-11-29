@@ -30,13 +30,20 @@ import {
   type CapitalMissing,
   type ExpenseLimit,
   type LedgerTag,
+  EQUIPMENT_SHARE_LIMIT,
 } from '../capital-costs';
-import { divideHalfUp, fmtCents, parseDec, SCALE, type Dec } from '../money';
+import { divideHalfUp, fmtCents, parseDec, percentOfCents, SCALE, type Dec } from '../money';
 
 type Json = Record<string, unknown>;
 
 export const IMPROVEMENT_REPAIR_NOTE =
   'Both readings shown for the accountant: the line expensed in the year as a repair, or capitalized as an improvement to the building and depreciated. The tag records what the document says and chooses neither; the books keep the line where it was recorded.';
+
+/** The row note when the person's recorded share scaled the readings (issue #1950): the figures
+ *  are at the share, each working shows the full figure, and only the de minimis ceilings are
+ *  limits shown and never applied. */
+export const EXPENSE_MACRS_SHARE_NOTE =
+  "Both readings shown for the accountant at the person's recorded business-use share, the full figure in each working: the asset expensed in the year it was placed in service, or depreciated on the MACRS schedule. Whether an expensing provision is available, and the class, are for the accountant; the de minimis ceilings listed are shown, never applied.";
 
 export const EXPENSE_MACRS_NOTE =
   'Both readings shown for the accountant: the asset expensed in the year it was placed in service, or depreciated on the MACRS schedule. Whether an expensing provision is available, and the class, are for the accountant; the listed limits are shown, never applied.';
@@ -60,6 +67,8 @@ interface PersonalClass {
 export interface CapitalCostRules {
   readonly classes: ReadonlyMap<string, PersonalClass>;
   readonly midQuarterThresholdPct: bigint | null;
+  /** The business-use share at or below which an equipment row carries its open item. */
+  readonly shareOpenItemAtOrBelowPct: bigint | null;
   readonly deMinimisCents: bigint | null;
   readonly deMinimisWithAfsCents: bigint | null;
 }
@@ -104,6 +113,7 @@ export function loadCapitalCostRules(rulesDir: string): CapitalCostRules {
   return {
     classes,
     midQuarterThresholdPct: integerOrNull(file.mid_quarter_threshold_pct),
+    shareOpenItemAtOrBelowPct: integerOrNull(file.equipment_share_open_item_at_or_below_pct),
     deMinimisCents: integerOrNull(file.de_minimis_per_item_cents),
     deMinimisWithAfsCents: integerOrNull(file.de_minimis_per_item_with_afs_cents),
   };
@@ -246,6 +256,9 @@ export interface CapitalAsset {
   readonly placedInService: string;
   readonly disposedOn: string | null;
   readonly basisCents: bigint;
+  /** The person's recorded business-use share, a whole percent from 1 to 100, null when not
+   *  stated (read as 100): both readings are scaled by it (issue #1950). */
+  readonly businessUsePct: number | null;
 }
 
 /**
@@ -267,6 +280,20 @@ export function expenseComparisonKind(
     return rules.classes.has(assetClass) ? 'equipment' : null;
   }
   return null;
+}
+
+/** The overlay's equipment test (issue #1950): the asset this comparison covers as equipment. */
+export function foundEquipmentTestOf(
+  rules: CapitalCostRules,
+  depreciationRules: Json,
+): (asset: Readonly<Record<string, unknown>>) => boolean {
+  return (asset) =>
+    expenseComparisonKind(
+      asset['kind'],
+      typeof asset['class'] === 'string' ? asset['class'] : null,
+      rules,
+      depreciationRules,
+    ) === 'equipment';
 }
 
 /** Whether a class is one of `capital_costs.json`'s personal-property classes. */
@@ -301,13 +328,28 @@ export function expenseMacrsRows(
     const disposedSameYear = asset.disposedOn !== null && asset.disposedOn.slice(0, 4) === year;
     return { personal, isPersonal, disposedSameYear };
   };
+  // A share of 100 scales nothing, so its row reads as a row with no share recorded.
+  const shareOf = (asset: CapitalAsset): number | null =>
+    asset.businessUsePct !== null && asset.businessUsePct < 100 ? asset.businessUsePct : null;
+  const atShare = (asset: CapitalAsset, fullCents: bigint): bigint => {
+    const share = shareOf(asset);
+    return share === null ? fullCents : percentOfCents(fullCents, parseDec(String(share)));
+  };
+  // The 40% test sums the depreciable basis at the person's share: Publication 946 (2025),
+  // chapter 4, "Which Convention Applies?", the Caution under "The mid-quarter convention", says
+  // the test's basis reflects the part of the basis attributable to personal use. It reflects no
+  // section 179 reduction here because Abacus elects none. The de minimis ceilings below stay on
+  // the full cost: they are per-invoice or per-item ceilings.
   let testTotal = 0n;
   let fourthQuarter = 0n;
+  let testAtShare = false;
   for (const asset of assets) {
     const { isPersonal, disposedSameYear } = classify(asset);
     if (!isPersonal || disposedSameYear) continue;
-    testTotal += asset.basisCents;
-    if (Number(asset.placedInService.slice(5, 7)) >= 10) fourthQuarter += asset.basisCents;
+    const testBasis = atShare(asset, asset.basisCents);
+    if (shareOf(asset) !== null) testAtShare = true;
+    testTotal += testBasis;
+    if (Number(asset.placedInService.slice(5, 7)) >= 10) fourthQuarter += testBasis;
   }
   const threshold = rules.midQuarterThresholdPct;
   const convention: CapitalConvention | null =
@@ -319,18 +361,29 @@ export function expenseMacrsRows(
   const conventionStep =
     threshold === null
       ? null
-      : `fourth-quarter basis ${fmtCents(fourthQuarter)} of ${fmtCents(testTotal)} placed in service in ${year}: ${convention === 'mid_quarter' ? `more than ${threshold.toString()}%, mid-quarter convention` : `not more than ${threshold.toString()}%, half-year convention`}`;
+      : `fourth-quarter basis ${fmtCents(fourthQuarter)} of ${fmtCents(testTotal)}${testAtShare ? ' at the recorded business-use shares' : ''} placed in service in ${year}: ${convention === 'mid_quarter' ? `more than ${threshold.toString()}%, mid-quarter convention` : `not more than ${threshold.toString()}%, half-year convention`}`;
 
   return assets.map((asset) => {
     const { personal, disposedSameYear } = classify(asset);
     const missing: CapitalMissing[] = [];
+    const share = shareOf(asset);
+    const shareText = share === null ? null : `${String(share)}%`;
+    const expensed = atShare(asset, asset.basisCents);
     const steps = [`expensed reading = basis ${fmtCents(asset.basisCents)} in ${year}`];
+    if (shareText !== null) {
+      steps.push(
+        `business-use share = ${shareText}, recorded by the person`,
+        `expensed reading at the share = ${fmtCents(asset.basisCents)} x ${shareText} = ${fmtCents(expensed)}`,
+      );
+    }
     let macrs: bigint | null = null;
+    let fullMacrs: bigint | null = null;
     let rowConvention: CapitalConvention | null = null;
     if (personal === undefined) {
       missing.push('class');
     } else if (disposedSameYear) {
       macrs = 0n;
+      fullMacrs = 0n;
       steps.push(`placed in service and disposed of in ${year} = 0.00`);
     } else if (convention === null || conventionStep === null) {
       missing.push('mid_quarter_threshold_pct');
@@ -341,15 +394,21 @@ export function expenseMacrsRows(
         asset.basisCents * personal.decliningPct * SCALE,
         personal.years.v * 100n,
       );
-      macrs = divideHalfUp(
+      fullMacrs = divideHalfUp(
         asset.basisCents * personal.decliningPct * monthsHalf * SCALE,
         personal.years.v * 2400n,
       );
+      macrs = atShare(asset, fullMacrs);
       steps.push(
         conventionStep,
         `annual = ${fmtCents(asset.basisCents)} x ${personal.decliningPct.toString()}% / ${personal.yearsText} years = ${fmtCents(annual)}`,
-        `${year} = ${fmtCents(annual)} x ${months(monthsHalf)} / 12 months = ${fmtCents(macrs)}`,
+        `${year} = ${fmtCents(annual)} x ${months(monthsHalf)} / 12 months = ${fmtCents(fullMacrs)}`,
       );
+      if (shareText !== null) {
+        steps.push(
+          `MACRS reading at the share = ${fmtCents(fullMacrs)} x ${shareText} = ${fmtCents(macrs)}`,
+        );
+      }
     }
     const overLimits: ExpenseLimit[] = [];
     const limit = (figure: bigint | null, key: CapitalMissing, over: ExpenseLimit): void => {
@@ -362,6 +421,20 @@ export function expenseMacrsRows(
       'de_minimis_per_item_with_afs_cents',
       'over_de_minimis_with_afs',
     );
+    // The 50%-or-less open item (issue #1950). Publication 946 (2025) states the "not used
+    // predominantly (more than 50%) for qualified business use" rules for LISTED property
+    // (chapter 5, "What Is the Business-Use Requirement?") and says in chapter 2, "Partial
+    // business use", that section 179 can be elected only above 50% business use in the year
+    // placed in service. It has no sentence applying the special-allowance rule to non-listed
+    // equipment at 50% or less, so the item names no method and both readings stay shown.
+    // UNVERIFIED: whether the special allowance is open to non-listed equipment at 50% or less.
+    // Reachability: equipment reaches this branch through the person's `equipment_business_use`
+    // fact on an asset the books found (test/equipment-share.spec.ts).
+    const floor = rules.shareOpenItemAtOrBelowPct;
+    if (asset.kind === 'equipment' && asset.businessUsePct !== null) {
+      if (floor === null) missing.push('equipment_share_open_item_at_or_below_pct');
+      else if (BigInt(asset.businessUsePct) <= floor) overLimits.push(EQUIPMENT_SHARE_LIMIT);
+    }
     return {
       entity: asset.entity,
       asset: asset.description,
@@ -370,8 +443,18 @@ export function expenseMacrsRows(
       class: asset.assetClass,
       placed_in_service: asset.placedInService,
       basis_cents: Number(asset.basisCents),
-      expensed: fmtCents(asset.basisCents),
-      expensed_cents: Number(asset.basisCents),
+      ...(share === null
+        ? {}
+        : {
+            business_use_pct: share,
+            full_expensed_cents: Number(asset.basisCents),
+            full_macrs_cents: fullMacrs === null ? null : Number(fullMacrs),
+          }),
+      ...(overLimits.includes(EQUIPMENT_SHARE_LIMIT) && floor !== null
+        ? { share_threshold_pct: Number(floor) }
+        : {}),
+      expensed: fmtCents(expensed),
+      expensed_cents: Number(expensed),
       macrs: macrs === null ? null : fmtCents(macrs),
       macrs_cents: macrs === null ? null : Number(macrs),
       recovery_years: personal === undefined ? null : personal.yearsText,
@@ -380,7 +463,7 @@ export function expenseMacrsRows(
       missing,
       over_limits: overLimits,
       steps,
-      note: EXPENSE_MACRS_NOTE,
+      note: share === null ? EXPENSE_MACRS_NOTE : EXPENSE_MACRS_SHARE_NOTE,
     };
   });
 }

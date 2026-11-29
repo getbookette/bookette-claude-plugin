@@ -1,10 +1,11 @@
 /**
  * Trips: each trip's meals both ways, the actual meal lines and the M&IE per diem, each at the
  * rules file's limit, with no winner chosen and no difference computed. The per-diem rate comes
- * from the rules file's windows, or from a recorded web value the rules file does not carry. A
- * trip whose segments cover one calendar day has no M&IE side (the rules file's `same_day_note`):
- * its row carries `per_diem_applies: false` and null per-diem figures, and its actual meals are
- * shown as for any trip.
+ * from the rules file's windows - the location's own, else the country's Other row, else the
+ * world catch-all, each day's step naming a fallback tier - or from a recorded web value the
+ * rules file does not carry. A trip whose segments cover one calendar day has no M&IE side (the
+ * rules file's `same_day_note`): its row carries `per_diem_applies: false` and null per-diem
+ * figures, and its actual meals are shown as for any trip.
  */
 import { dayOrdinal, ordinalToDay } from '../dates';
 import { addCents, fmtCents, parseDec, percentOfCents, toCents } from '../money';
@@ -18,9 +19,11 @@ type WebRate =
 
 /**
  * The state suffixes the GSA standard CONUS rate serves: the 48 states plus
- * DC. AK, HI, PR and the territories carry separately set rates this file does
- * not load, so an unmatched location with any other suffix resolves nothing
- * and the recorded-web-value arm stays reachable for it.
+ * DC. AK, HI, PR and the territories sit outside it - their rates are the
+ * DoD records of the oconus group - and a location whose suffix is one of
+ * these jurisdictions never falls to the oconus Other or catch-all tiers
+ * either: a CONUS city the CONUS windows cannot rate (a day past them) is
+ * the missing rate it already was, never the foreign floor.
  */
 const CONUS_SUFFIXES = new Set([
   'AL',
@@ -96,44 +99,104 @@ function windowFrom(window: Json): string {
   return from === undefined || from === null ? '' : text(from);
 }
 
+/** Which record priced a day: the location's own, the CONUS standard, the country's Other row,
+ *  or the world catch-all. */
+type RateTier = 'locality' | 'standard' | 'country_other' | 'world';
+
 /**
- * The covering window with the latest effective_from wins, so a newer edition
- * (the State Department's are open-ended and overlap from the new effective
- * date on) supersedes the older. Within it a location resolves in order: the
- * entry whose locality and suffix are the location's (`placeKey`), never a
- * same-named city of another state or country - the CONUS table carries
- * Portland, ME and Portland, OR, and Springfield, MA but not Springfield, IL,
- * which GSA's standard rate serves; then that standard rate, which serves
- * only a location whose suffix is one of the CONUS jurisdictions; and
- * unresolved otherwise, so the recorded-web-value arm stays reachable. A
- * location with no suffix names no state or country, so it resolves nothing
- * and its trip reports the missing rate. A day no window covers resolves
- * nothing.
+ * The window choice is per-location: the latest covering window that contains the key, so a
+ * table of one window per post (the vendored State and DoD tables) prices every post at its own
+ * window, and a newer edition (the State Department's are open-ended and overlap from the new
+ * effective date on) still supersedes the older for the keys it carries. Within a group the
+ * order is: the location's own entry (`placeKey`, folded), never a same-named city of another
+ * state or country - the CONUS table carries Portland, ME and Portland, OR, and Springfield, MA
+ * but not Springfield, IL, which GSA's standard rate serves; then, in `conus_mie` only, that
+ * standard rate for a location whose suffix is one of the CONUS jurisdictions; then, in
+ * `oconus_mie` only, the country's `Other` row (matched on the location's country suffix, the
+ * rate DSSR 925 publishes for any location not listed under a country) and the world catch-all
+ * (Other Foreign Localities, the State table's own row for a location under no listed country).
+ * Unresolved otherwise, so the recorded-web-value arm stays reachable. A location with no
+ * suffix names no state or country, so it resolves nothing and its trip reports the missing
+ * rate. A day no window covers resolves nothing.
  */
-function findRate(perDiem: Json, location: string, day: string): Rate | null {
+function findRate(
+  perDiem: Json,
+  location: string,
+  day: string,
+): { rate: Rate; tier: RateTier } | null {
   const key = placeKey(location);
   const suffix = (location.split(',')[1] ?? '').trim().toUpperCase();
+  const countryKey = key === null ? null : `other, ${(key.split(', ')[1] ?? '').trim()}`;
   for (const groupName of ['conus_mie', 'oconus_mie']) {
     const raw = perDiem[groupName];
     const windows = (Array.isArray(raw) ? raw : [raw]).map(asObject);
+    let locality: Rate | null = null;
+    let localityFrom = '';
     let covering: Json | null = null;
-    let matched: Rate | null = null;
+    let coveringFrom = '';
+    let countryOther: Rate | null = null;
+    let countryOtherFrom = '';
+    let world: Rate | null = null;
+    let worldFrom = '';
     for (const window of windows) {
       if (!windowCovers(window, day)) continue;
-      if (covering !== null && windowFrom(window) < windowFrom(covering)) continue;
-      covering = window;
-      const found =
-        key === null
-          ? undefined
-          : Object.entries(asObject(window.locations)).find(([name]) => placeKey(name) === key);
-      matched = found === undefined ? null : (asObject(found[1]) as Rate);
+      const from = windowFrom(window);
+      if (covering === null || from > coveringFrom) {
+        covering = window;
+        coveringFrom = from;
+      }
+      if (key === null) continue;
+      const entries = Object.entries(asObject(window.locations));
+      const own = entries.find(([name]) => placeKey(name) === key);
+      if (own !== undefined && from > localityFrom) {
+        locality = asObject(own[1]) as Rate;
+        localityFrom = from;
+      }
+      const other = entries.find(([name]) => placeKey(name) === countryKey);
+      if (other !== undefined && from > countryOtherFrom) {
+        countryOther = asObject(other[1]) as Rate;
+        countryOtherFrom = from;
+      }
+      const catchAll = entries.find(
+        ([name]) => name.trim().toLowerCase() === 'other foreign localities',
+      );
+      if (catchAll !== undefined && from > worldFrom) {
+        world = asObject(catchAll[1]) as Rate;
+        worldFrom = from;
+      }
     }
-    if (matched !== null) return matched;
+    if (locality !== null) return { rate: locality, tier: 'locality' };
     if (groupName === 'conus_mie' && covering !== null && CONUS_SUFFIXES.has(suffix)) {
       const standard = asObject(covering.standard);
       if (standard.mie !== undefined && standard.first_last_day !== undefined) {
-        return standard as Rate;
+        return { rate: standard as Rate, tier: 'standard' };
       }
+    }
+    if (groupName === 'oconus_mie' && countryOther !== null && !CONUS_SUFFIXES.has(suffix)) {
+      return { rate: countryOther, tier: 'country_other' };
+    }
+    // The catch-all serves a country the table lists no Other row for - a location under no
+    // listed country. A listed country whose Other row does not cover the day (an edition
+    // not yet effective, or past its last window) resolves nothing: that day stays the
+    // missing rate it was before these tables, or a recorded web value's to rate, and is
+    // never floored under a country that carries its own rate.
+    const countryOfOther = (location.split(',')[1] ?? '').trim().toLowerCase();
+    const allLocations = (Array.isArray(perDiem.oconus_mie) ? perDiem.oconus_mie : []).flatMap(
+      (window) => Object.keys(asObject(asObject(window).locations)),
+    );
+    const countryHasOtherRow = allLocations.some(
+      (name) =>
+        name.toLowerCase().startsWith('other, ') &&
+        (name.split(',')[1] ?? '').trim().toLowerCase() === countryOfOther,
+    );
+    if (
+      groupName === 'oconus_mie' &&
+      countryOther === null &&
+      world !== null &&
+      !countryHasOtherRow &&
+      !CONUS_SUFFIXES.has(suffix)
+    ) {
+      return { rate: world, tier: 'world' };
     }
   }
   return null;
@@ -275,19 +338,28 @@ export function tripComparisons(inputs: TripInputs): { rows: Json[]; warnings: s
   const limit = parseDec(text(perDiem.meal_limit_pct ?? '50'));
   const rows: Json[] = [];
   for (const [tripKey, trip] of trips) {
-    const days: { ordinal: number; location: string }[] = [];
+    // One entry per calendar day the trip covers: the segments' hand-off day — one ends it, the
+    // next starts it (issue #2004) — prices once, at the stop the leg landed in, the covering
+    // segment whose visit is the latest.
+    const owned = new Map<
+      number,
+      { ordinal: number; location: string; start: number; end: number }
+    >();
     for (const rawSegment of asArray(trip.segments)) {
       const segment = asObject(rawSegment);
       const start = dayOrdinal(text(segment.start));
       const end = dayOrdinal(text(segment.end));
       for (let ordinal = start; ordinal <= end; ordinal++) {
-        days.push({ ordinal, location: text(segment.location) });
+        const held = owned.get(ordinal);
+        if (held === undefined || start > held.start || (start === held.start && end > held.end)) {
+          owned.set(ordinal, { ordinal, location: text(segment.location), start, end });
+        }
       }
     }
-    days.sort(
-      (a, b) =>
-        a.ordinal - b.ordinal || (a.location < b.location ? -1 : a.location > b.location ? 1 : 0),
+    const days: { ordinal: number; location: string }[] = [...owned.values()].map(
+      ({ ordinal, location }) => ({ ordinal, location }),
     );
+    days.sort((a, b) => a.ordinal - b.ordinal);
     const mealIds = mealsByTrip.get(tripKey) ?? [];
     let actual = 0n;
     for (const id of mealIds) actual = addCents(actual, usdByMeal.get(id) ?? 0n);
@@ -339,7 +411,18 @@ export function tripComparisons(inputs: TripInputs): { rows: Json[]; warnings: s
     const partialWarned = new Set<string>();
     for (const [index, { ordinal, location }] of days.entries()) {
       const day = ordinalToDay(ordinal);
-      let rate: Rate | null = findRate(perDiem, location, day);
+      const resolved = findRate(perDiem, location, day);
+      // A fallback tier is visible where it priced; a post, standard or recorded-web rate names
+      // no tier.
+      const tier =
+        resolved === null
+          ? ''
+          : resolved.tier === 'country_other'
+            ? ' (country Other rate)'
+            : resolved.tier === 'world'
+              ? ' (world catch-all rate)'
+              : '';
+      let rate: Rate | null = resolved === null ? null : resolved.rate;
       if (rate === null) {
         const web = tripStart === '' ? null : webRate(location, tripStart, tripEnd);
         if (web === null) {
@@ -365,7 +448,7 @@ export function tripComparisons(inputs: TripInputs): { rows: Json[]; warnings: s
       const value = parseDec(text(firstOrLast ? rate.first_last_day : rate.mie));
       perDiemTotal = addCents(perDiemTotal, toCents(value));
       steps.push(
-        `${day} ${location}: ${fmtCents(toCents(value))}${firstOrLast ? ' (first or last day)' : ''}`,
+        `${day} ${location}: ${fmtCents(toCents(value))}${tier}${firstOrLast ? ' (first or last day)' : ''}`,
       );
     }
     const perDiemAtLimit = percentOfCents(perDiemTotal, limit);

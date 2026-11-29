@@ -476,6 +476,12 @@ export const NOT_KEPT_FACTS = [
   'activity',
   'activity_code',
   'accounting_method',
+  'made_1099_payments',
+  'filed_1099s',
+  'property_type',
+  'home_cost',
+  'home_land_value',
+  'home_first_used_on',
   'ownership_pct',
   'placed_in_service',
   'ended_on',
@@ -483,6 +489,9 @@ export const NOT_KEPT_FACTS = [
   'personal_use_days',
   'stay_count',
   'services_note',
+  'opening_inventory',
+  'closing_inventory',
+  'equipment_business_use',
 ] as const;
 export type NotKeptFact = (typeof NOT_KEPT_FACTS)[number];
 
@@ -503,6 +512,10 @@ export interface FoldSentenceFacts {
   /** The target's kind in words when it differs from the folded place's ("a residential rental"):
    *  the folded lines are kept as the target's kind; null when the two are of one kind. */
   readonly kindChange: string | null;
+  /** The vehicles both places have business miles recorded on (issue #1942, the founder's ruling
+   *  of 2026-11-16): the consuming import adds the two uses' miles, and miles the person entered
+   *  for the target's use replace the sum on the next run, so the sentence warns. */
+  readonly sharedVehicleMiles: number;
 }
 
 const NOT_KEPT_WORDING: Record<NotKeptFact, string> = {
@@ -510,6 +523,12 @@ const NOT_KEPT_WORDING: Record<NotKeptFact, string> = {
   activity: 'activity',
   activity_code: 'activity code',
   accounting_method: 'accounting method',
+  made_1099_payments: '1099 payments answer',
+  filed_1099s: '1099 filing answer',
+  property_type: 'property type',
+  home_cost: 'home cost',
+  home_land_value: 'home land value',
+  home_first_used_on: 'home first-use date',
   ownership_pct: 'ownership share',
   placed_in_service: 'start date',
   ended_on: 'end month',
@@ -517,12 +536,16 @@ const NOT_KEPT_WORDING: Record<NotKeptFact, string> = {
   personal_use_days: 'personal-use days',
   stay_count: 'stays',
   services_note: 'services note',
+  opening_inventory: 'inventory at the beginning of the year',
+  closing_inventory: 'inventory at the end of the year',
+  equipment_business_use: 'business-use shares on equipment',
 };
 
 const PLURAL_FACTS: ReadonlySet<NotKeptFact> = new Set([
   'fair_rental_days',
   'personal_use_days',
   'stay_count',
+  'equipment_business_use',
 ]);
 
 /** A place's kind in words, as the sentence names a kind the folded lines are kept as. */
@@ -574,6 +597,12 @@ export function foldSentence(facts: FoldSentenceFacts): string {
   }
   if (facts.reservedName) {
     clauses.push(`Statements that name only ${fromName} will still be asked about.`);
+  }
+  const shared = facts.sharedVehicleMiles;
+  if (shared > 0) {
+    clauses.push(
+      `Both places have business miles recorded on ${shared === 1 ? 'the same vehicle' : `the same ${String(shared)} vehicles`}: the update adds them together, unless miles you entered for ${toName} replace them, so check ${shared === 1 ? "that vehicle's" : "those vehicles'"} miles on Account afterwards.`,
+    );
   }
   if (facts.address?.kept === 'staged') {
     clauses.push(

@@ -1,37 +1,22 @@
 /**
  * The accountant's workbook (issue #1041): books.xlsx, rendered from Abacus's books exactly as
  * books.json carries them, beside renderMarkdown, for the personal tool's folder and the SaaS
- * alike. Four sheets:
+ * alike. Lines holds one row per figure the books placed, then the unplaced and outside-year
+ * rows; Schedules sums each place's rows, shows the books' comparisons, and lists the charitable
+ * contributions, never summed; Checks holds one row per Schedules total, 0.00 exactly when the
+ * sum agrees with Abacus, closed by a ledger-line count; Open items lists what still needs the
+ * accountant; Vehicles has the cars' own sheet.
  *
- * - Lines: one row per figure Abacus placed on a schedule line or K-1 box (a ledger line, the
- *   register's depreciation, a property-tax piece, the chosen home-office reading), then the
- *   ledger lines no place takes yet, then any ledger line no slot carries (a line-30 line the
- *   chosen home-office reading replaced), its line left blank so no total counts it. The amount is
- *   the entry's own USD cents, shown in dollars in the cell only. The lines dated outside the tax
- *   year follow (decision record 0148), each with the line it would have taken and its amount as
- *   printed; the In year column reads No on them and every total's SUMIFS requires Yes.
- * - Schedules: one block per place, each line's and box's total as a SUMIFS over Lines, the
- *   income, expense and net totals re-adding those cells, then the side-by-side comparisons the
- *   books carry for the place, as they carry them and labelled as books.md labels them.
- * - Checks: one row per Schedules total, the total minus Abacus's own figure written as a
- *   constant, rounded to cents: every row is 0.00 exactly when the workbook's sums agree with
- *   Abacus. A count of the ledger lines against Abacus's closes it.
- * - Open items: the questions still open, the placements Bookette made without asking (when the
- *   inputs carry them: the SaaS hand-off does, issue #1384), the findings for the accountant, the
- *   person's own questions for their accountant (when the inputs carry them, issue #1382), the
- *   lines dated outside the tax year, and each 1099 received beside the income booked to its
- *   payer, with the difference as a formula. Every formula carries its result, so a viewer that
- *   does not recalculate shows the figure the formula yields.
- * - Schedules also lists the charitable contributions after the places: listed, never summed.
- *
- * The formulas only re-add Abacus's figures, or compare a document's figure against them; no
- * formula yields a figure that is booked (decision record 0011, its 2026-10-13 amendment), and
- * every re-added total has its Checks row. Every string a model, a document or a person wrote
- * passes the display gate (`gateDerivedText`, the review screen's and the personal tool's), and
- * every one in Bookette's own voice the policy-phrase scan too; a name copied as printed and a
- * file path pass the display gate alone (0011 items 4 and 7). A hit is replaced by a fixed
- * placeholder, never echoed.
+ * The formulas only re-add Abacus's figures or compare a document's against them; none yields a
+ * booked figure (decision record 0011, its 2026-10-13 amendment), and every re-added total has
+ * its Checks row. Every model-, document- or person-written string passes the display gate
+ * (`gateDerivedText`, the review screen's and the personal tool's); Bookette's own voice also
+ * passes the policy-phrase scan, a name copied as printed and a file path only the display gate
+ * (0011 items 4 and 7). A hit is replaced by a fixed placeholder, never echoed.
  */
+import { missingKindsItemText } from '../upload-kinds';
+import type { UploadKind } from '../upload-kinds';
+
 import { gateDerivedText } from '@bookette/identifier-scan';
 import { Workbook, type CellValue, type Worksheet } from 'exceljs';
 
@@ -43,14 +28,34 @@ import {
 } from '../advice-items';
 import type { TieItemLine } from '../advice-items';
 import { endedMonthWords } from '../ended-month';
+import { COST_OF_GOODS_ITEM_TITLE, costOfGoodsItemSentence } from '../cost-of-goods-item';
+import { EQUIPMENT_SHARE_LIMIT } from '../capital-costs';
+import {
+  ASSET_SALE_TITLE,
+  assetSaleSentence,
+  equipmentShareNote,
+  equipmentShareSentence,
+  equipmentShareTitle,
+  UNMATCHED_SHARE_TITLE,
+  unmatchedShareSentence,
+  UNMATCHED_SHARE_PLACE_GONE,
+  RENTALS_1099_TITLE,
+} from '../header-facts';
+import type { HeaderFactRow } from '../header-facts';
 import { NO_EXPENSE_DOCUMENTS_TITLE, noExpenseDocumentsSentence } from '../no-expense-documents';
 import { PLACED_GROUP_TITLE, placedLine } from '../question-keys';
 import { fmtCents, readingTotalCents } from '../money';
 import { bannedPolicyPhrases } from '../scan';
 import type { BooksResult } from './compose';
-import { asArray, asObject, text, type Json } from './values';
+import { asArray, asObject, intOrNull, text, type Json } from './values';
 import { parseVehicleBandStep } from '../comparison-words';
-import { vehicleMilesWords, vehicleUseEntities } from './vehicles';
+import {
+  otherPlaceTripsWords,
+  VEHICLE_SPLIT_NOTE,
+  VEHICLE_TRIPS_BESIDE_NOTE,
+  vehicleMilesWords,
+  vehicleShareWords,
+} from './vehicles';
 
 /** What a string carrying an identifier or a link reads as. The personal tool's own placeholder
  *  (apps/tui `WITHHELD`), pinned equal by its spec. */
@@ -58,7 +63,7 @@ export const WORKBOOK_WITHHELD = '[withheld: identifier or link]';
 /** What a string carrying a word the policy keeps out of the books reads as. */
 export const WORKBOOK_WORDING_WITHHELD = '[withheld: wording]';
 
-export const WORKBOOK_SHEETS = ['Lines', 'Schedules', 'Checks', 'Open items'] as const;
+export const WORKBOOK_SHEETS = ['Lines', 'Schedules', 'Vehicles', 'Checks', 'Open items'] as const;
 
 /** One question still open for the person, as its prompt and its options' labels. */
 export interface WorkbookQuestion {
@@ -189,6 +194,13 @@ export interface WorkbookInputs {
   /** The person's own questions for their accountant (issue #1382), each under its place's name.
    *  Absent, the block is not printed (the personal tool stages none). */
   readonly personItems?: readonly { readonly placeName: string; readonly message: string }[];
+  /** The upload-list lines' standing "I don't have one" kinds still unfound there (issue #1824):
+   *  fixed code text per line under its name (a place, a home office, a vehicle or work travel),
+   *  the report's same items. Absent, the block is not printed (the personal tool stages none). */
+  readonly missingKindItems?: readonly {
+    readonly lineName: string;
+    readonly kinds: readonly UploadKind[];
+  }[];
   /** The rentals with income and no document for a cost (issue #1468), by name, derived by
    *  `rentalsWithIncomeAndNoCostDocument`. Absent, the block is not printed (the personal tool
    *  derives none). */
@@ -206,9 +218,38 @@ export interface WorkbookInputs {
    * amount, no formula, and no Checks row (issue #899).
    */
   readonly endedOn?: ReadonlyMap<string, string>;
+  /**
+   * A business's header facts (issue #1948), keyed by the books entity key: label and value text
+   * rows under that place's title on Schedules, worded by `headerFactRows` as the Report words
+   * them. No amount, no formula, and no Checks row.
+   */
+  readonly headerFacts?: ReadonlyMap<string, readonly HeaderFactRow[]>;
+  /**
+   * Schedule E's 1099 pair (issue #1948), asked once for all rentals and worded by
+   * `payments1099Rows` as the Report words it: one block on Schedules before the first Schedule E
+   * place, printed only when the books hold one. No amount, no formula, and no Checks row.
+   */
+  readonly rentals1099?: readonly HeaderFactRow[];
+  /**
+   * The register's recorded sale and business-use facts (issue #1950), as `assetFactsWords` words
+   * them, by the books entity key and then the asset's description: the Depreciation block's
+   * Recorded cell beside the asset the run computed it for. An asset whose description another
+   * of the place's assets shares is left out by the caller, the Report's own rule.
+   */
+  readonly assetFacts?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  /** The register assets recorded as sold with their proceeds, the Report's same open items; the
+   *  block prints only when there is one. */
+  readonly assetSales?: readonly {
+    readonly place: string;
+    readonly asset: string;
+    readonly disposedOn: string;
+    readonly proceedsCents: number;
+  }[];
+  /** Books entity key (`ent_<id>`) to the place's stored name, for an open item naming a place
+   *  these books leave out (a recorded share the run did not carry, issue #1950). */
+  readonly placeNames?: ReadonlyMap<string, string>;
 }
 
-/** A cell of the model: text, a money figure in cents, a count, a formula, or a link. */
 export type WorkbookCell =
   | { readonly t: 'text'; readonly v: string; readonly wrap?: true }
   | { readonly t: 'money'; readonly cents: number }
@@ -335,10 +376,11 @@ function figure(cents: unknown, amount: unknown, none = 'not computed'): Workboo
   return fixed(none);
 }
 
-/** A vehicle's priced mileage bands, one row per band step Abacus wrote: the vehicle, the period,
- *  the miles, the rate and the band's cents, which add to the vehicle's standard figure exactly. */
-function vehicleBandRows(vehicle: Json): WorkbookCell[][] {
-  return asArray(vehicle.steps).flatMap((step) => {
+/** One place's priced mileage bands on a vehicle, one row per band step Abacus wrote for that
+ *  use: the vehicle, the period, the miles, the rate and the band's cents, which add to the
+ *  place's standard figure exactly. */
+function vehicleBandRows(vehicle: Json, use: Json): WorkbookCell[][] {
+  return asArray(use.steps).flatMap((step) => {
     const band = typeof step === 'string' ? parseVehicleBandStep(step) : null;
     return band === null
       ? []
@@ -461,7 +503,6 @@ interface PlaceRef {
   readonly schedule: string;
 }
 
-/** The ledger row with the slot's kind added only when the row stores none of its own. */
 function storedKindWins(row: Json, slotKind: string | null): Json {
   const stores = typeof row.kind === 'string' && row.kind !== '';
   return stores || slotKind === null ? row : { ...row, kind: slotKind };
@@ -569,7 +610,11 @@ function linesSheet(
           line,
           asObject(slot),
           text(asObject(slot).label),
-          asObject(slot).income === true ? 'income' : 'expense',
+          asObject(slot).reduces_income === true
+            ? 'income_reduction'
+            : asObject(slot).income === true
+              ? 'income'
+              : 'expense',
         ],
       ),
       ...Object.entries(asObject(entity.k1_boxes)).map(
@@ -791,7 +836,7 @@ function sumifs(place: PlaceRef, line: string): string {
 }
 
 /** The comparisons a place's block shows: each a heading, a header row, its rows and its note. */
-/** A vehicle row's Miles cell: the year's stated business miles the row carries, when it states
+/** A use row's Miles cell: the year's stated business miles the row carries, when it states
  *  any, ahead of the source words (`vehicleMilesWords`); the words alone otherwise. */
 function vehicleMilesCell(vehicle: Json): string {
   const words = vehicleMilesWords(vehicle);
@@ -808,6 +853,7 @@ function comparisonBlocks(
   books: BooksResult,
   key: string,
   tripNames: WorkbookInputs['tripNames'],
+  assetFacts: ReadonlyMap<string, string> | undefined,
 ): WorkbookRow[] {
   const rows: WorkbookRow[] = [];
   const mine = (field: string): Json[] =>
@@ -827,9 +873,28 @@ function comparisonBlocks(
     if (typeof note === 'string' && note !== '') rows.push({ cells: [textCell(note)] });
   };
   const depreciation = mine('depreciation');
+  // The recorded sale and use facts, one more cell beside each asset that has them; the column
+  // exists only where one does, so a place with none prints the block as it always did.
+  const recordedOf = (d: Json): WorkbookCell => {
+    const words = assetFacts?.get(text(d.asset));
+    return words === undefined ? null : textCell(words);
+  };
+  const anyRecorded = depreciation.some((d) => recordedOf(d) !== null);
+  // The full figure beside the year's booked one, only where a recorded share scaled it
+  // (issue #1950), beside the booked cell as a fact; the booked year is the difference of the scaled
+  // cumulative figures, which the Report's steps show, so it is not claimed to be this times the share.
+  const anyScaled = depreciation.some((d) => d.full_amount_cents !== undefined);
   block(
     'Depreciation',
-    ['Asset', 'This year', 'Prior accumulated', 'Accumulated', 'Remaining basis'],
+    [
+      'Asset',
+      'This year',
+      'Prior accumulated',
+      'Accumulated',
+      'Remaining basis',
+      ...(anyScaled ? ['Full figure, this year'] : []),
+      ...(anyRecorded ? ['Recorded'] : []),
+    ],
     depreciation.map((d) =>
       d.computed === false
         ? [
@@ -839,6 +904,8 @@ function comparisonBlocks(
                 ? 'not booked: personal property'
                 : 'not computed: no rule for its class',
             ),
+            ...(anyScaled ? [null] : []),
+            ...(anyRecorded ? [null, null, null, recordedOf(d)] : []),
           ]
         : [
             textCell(d.asset),
@@ -846,6 +913,8 @@ function comparisonBlocks(
             figure(d.prior_accumulated_cents, null),
             figure(d.accumulated_cents, null),
             figure(d.remaining_basis_cents, null),
+            ...(anyScaled ? [figure(d.full_amount_cents ?? d.amount_cents, null)] : []),
+            ...(anyRecorded ? [recordedOf(d)] : []),
           ],
     ),
     null,
@@ -869,29 +938,34 @@ function comparisonBlocks(
     ]),
     trips[0]?.note,
   );
-  // A car prints on the sheet of each place that uses it (decision record 0189).
-  const vehicles = asArray(books.vehicles)
+  // A place's sheet shows its own use of each car; the whole car is on the Vehicles sheet
+  // (decision record 0189).
+  const uses = asArray(books.vehicles)
     .map(asObject)
-    .filter((vehicle) => vehicleUseEntities(vehicle).includes(key));
+    .flatMap((vehicle) =>
+      asArray(vehicle.uses)
+        .map(asObject)
+        .filter((use) => text(use.entity) === key)
+        .map((use) => ({ vehicle, use })),
+    );
   block(
-    'Vehicles, both methods',
-    ['Vehicle', 'Miles', 'Standard mileage', 'Actual cost', 'Band cover', 'Not available when'],
-    vehicles.map((vehicle) => [
+    'Vehicle use',
+    ['Vehicle', 'Miles', 'Of total miles', 'Standard mileage', 'Band cover'],
+    uses.map(({ vehicle, use }) => [
       textCell(vehicle.description ?? vehicle.vehicle),
-      fixed(vehicleMilesCell(vehicle)),
-      figure(vehicle.standard_mileage_cents, vehicle.standard_mileage),
-      figure(vehicle.actual_cost_cents, vehicle.actual_cost),
-      fixed(vehicle.standard_complete === true ? 'yes' : 'no'),
-      textCell(asArray(vehicle.unavailable_reasons).map(text).join(', ') || '-'),
+      fixed(vehicleMilesCell(use)),
+      fixed(vehicleShareWords(use)),
+      figure(use.standard_mileage_cents, use.standard_mileage),
+      fixed(use.standard_complete === true ? 'yes' : 'no'),
     ]),
-    vehicles[0]?.note,
+    uses.length > 0 ? VEHICLE_USE_NOTE : null,
   );
-  // The priced bands in a block of their own, so no column of the vehicles table counts a band
+  // The priced bands in a block of their own, so no column of the use table counts a band
   // beside the figure it adds to.
   block(
     'Standard mileage by band',
     ['Vehicle', 'Period', 'Miles', 'Rate (cents)', 'Band amount'],
-    vehicles.flatMap(vehicleBandRows),
+    uses.flatMap(({ vehicle, use }) => vehicleBandRows(vehicle, use)),
     null,
   );
   const rentalUse = mine('rental_use');
@@ -961,11 +1035,32 @@ function comparisonBlocks(
     improvement[0]?.note,
   );
   const expensing = mine('expense_macrs');
+  // Both readings are at the person's recorded share where one is below 100 (issue #1950): the
+  // share and the full figures sit beside them, and the share item is no limit "passed".
+  const anyShared = expensing.some((row) => row.business_use_pct !== undefined);
+  const limitsOf = (row: Json): string =>
+    asArray(row.over_limits)
+      .map(text)
+      .filter((word) => word !== EQUIPMENT_SHARE_LIMIT)
+      .join(', ') || '-';
+  const sharedFigure = (row: Json, key: 'expensed' | 'macrs'): WorkbookCell =>
+    figure(row[`${key}_cents`], row[key]);
+  const fullCell = (row: Json, key: 'expensed' | 'macrs'): WorkbookCell => {
+    const full = row[`full_${key}_cents`];
+    return full === undefined || full === null ? fixed('-') : figure(full, null);
+  };
+  const expensingNotes = [
+    ...new Set(
+      expensing.map((row) => row.note).filter((note): note is string => typeof note === 'string'),
+    ),
+  ];
+  const shareNote = expensing.find((row) => typeof row.share_threshold_pct === 'number');
   block(
     'Expensing or MACRS, both readings',
     [
       'Asset',
       'Placed in service',
+      ...(anyShared ? ['Business use', 'Full expensed', 'Full MACRS'] : []),
       'Expensed, year one',
       'MACRS, year one',
       'Convention',
@@ -974,14 +1069,28 @@ function comparisonBlocks(
     expensing.map((row) => [
       textCell(row.asset),
       textCell(row.placed_in_service),
-      figure(row.expensed_cents, row.expensed),
-      figure(row.macrs_cents, row.macrs),
+      ...(anyShared
+        ? [
+            row.business_use_pct === undefined
+              ? fixed('-')
+              : textCell(`${text(row.business_use_pct)}%`),
+            fullCell(row, 'expensed'),
+            fullCell(row, 'macrs'),
+          ]
+        : []),
+      sharedFigure(row, 'expensed'),
+      sharedFigure(row, 'macrs'),
       row.convention === null || row.convention === undefined
         ? fixed('-')
         : textCell(row.convention),
-      textCell(asArray(row.over_limits).map(text).join(', ') || '-'),
+      textCell(limitsOf(row)),
     ]),
-    expensing[0]?.note,
+    [
+      ...expensingNotes,
+      ...(shareNote === undefined
+        ? []
+        : [equipmentShareNote(Number(shareNote.share_threshold_pct))]),
+    ].join(' '),
   );
   return rows;
 }
@@ -1035,6 +1144,9 @@ function schedulesSheet(
   books: BooksResult,
   places: readonly [string, PlaceRef][],
   endedOn: WorkbookInputs['endedOn'],
+  headerFacts: WorkbookInputs['headerFacts'],
+  rentals1099: WorkbookInputs['rentals1099'],
+  assetFacts: WorkbookInputs['assetFacts'],
   tripNames: WorkbookInputs['tripNames'],
   donationInputs: WorkbookInputs['donations'],
   sourceLinks: ReadonlyMap<string, string>,
@@ -1055,8 +1167,16 @@ function schedulesSheet(
   const entities = new Map(
     asArray(books.entities).map((raw) => [text(asObject(raw).key), asObject(raw)]),
   );
+  const firstRental = places.find(([, place]) => place.schedule === 'E')?.[0];
   for (const [key, place] of places) {
     const entity = entities.get(key) ?? {};
+    if (key === firstRental && rentals1099 !== undefined && rentals1099.length > 0) {
+      rows.push(
+        { cells: [] },
+        { cells: [null, fixed(RENTALS_1099_TITLE), fixed('Schedule E')], bold: true },
+        ...rentals1099.map((fact) => ({ cells: [fixed(fact.label), fixed(fact.value)] })),
+      );
+    }
     rows.push(
       { cells: [] },
       {
@@ -1064,14 +1184,21 @@ function schedulesSheet(
         bold: true,
       },
     );
+    for (const fact of headerFacts?.get(key) ?? []) {
+      rows.push({ cells: [fixed(fact.label), fixed(fact.value)] });
+    }
     const lines = Object.entries(asObject(entity.lines));
     const boxes = Object.entries(asObject(entity.k1_boxes));
     if (lines.length === 0 && boxes.length === 0) {
       rows.push({ cells: [fixed('Nothing booked to this place yet.')] });
     }
-    if (lines.length > 0) {
-      rows.push({ cells: ['Line', 'Label', 'Total', 'Income line'].map(fixed), bold: true });
+    if (lines.length > 0 || entity.cost_of_goods !== undefined) {
+      if (lines.length > 0) {
+        rows.push({ cells: ['Line', 'Label', 'Total', 'Income line'].map(fixed), bold: true });
+      }
       const incomeCells: string[] = [];
+      const reductionCells: string[] = [];
+      const costCells: string[] = [];
       const expenseCells: string[] = [];
       for (const [line, rawSlot] of lines) {
         const slot = asObject(rawSlot);
@@ -1082,10 +1209,25 @@ function schedulesSheet(
             fixed(line),
             textCell(slot.label),
             { t: 'formula', f: sumifs(place, line), money: true, result: cents / 100 },
-            fixed(slot.income === true ? 'yes' : ''),
+            fixed(
+              slot.reduces_income === true
+                ? 'less'
+                : slot.income === true
+                  ? 'yes'
+                  : slot.cost_of_goods === true
+                    ? 'cost of goods'
+                    : '',
+            ),
           ],
         });
-        (slot.income === true ? incomeCells : expenseCells).push(`C${String(row)}`);
+        const side =
+          slot.reduces_income === true
+            ? reductionCells
+            : slot.income === true
+              ? incomeCells
+              : expenseCells;
+        side.push(`C${String(row)}`);
+        if (slot.cost_of_goods === true) costCells.push(`C${String(row)}`);
         checked.push({
           place,
           what: `Line ${line}, ${workbookText(slot.label)}`,
@@ -1093,11 +1235,96 @@ function schedulesSheet(
           cents,
         });
       }
-      if (typeof entity.income_total_cents === 'number') {
+      // Part III: both readings of line 4 side by side, neither a total and neither chosen.
+      if (entity.cost_of_goods !== undefined) {
+        const cost = asObject(entity.cost_of_goods);
+        const open = at() + 2;
+        const withInventory = typeof cost.with_inventory_cents === 'number';
+        rows.push(
+          {
+            cells: ['Line 4', 'Cost of goods sold (Part III), two readings'].map(fixed),
+            bold: true,
+          },
+          {
+            cells: [
+              null,
+              fixed('Purchases total (lines 36 to 39, no inventory)'),
+              {
+                t: 'formula',
+                f: costCells.length === 0 ? '0' : `SUM(${costCells.join(',')})`,
+                money: true,
+                result: Number(cost.purchases_total_cents) / 100,
+              },
+            ],
+            bold: true,
+          },
+        );
+        checked.push({
+          place,
+          what: 'Purchases total (lines 36 to 39)',
+          cell: `Schedules!C${String(at() - 1)}`,
+          cents: Number(cost.purchases_total_cents),
+        });
+        rows.push(
+          {
+            cells: [
+              null,
+              fixed('Inventory at beginning of year'),
+              figure(cost.opening_inventory_cents, null, 'not recorded'),
+            ],
+          },
+          {
+            cells: [
+              null,
+              fixed('Inventory at end of year'),
+              figure(cost.closing_inventory_cents, null, 'not recorded'),
+            ],
+          },
+        );
+        const withRow = at();
+        rows.push({
+          cells: [
+            null,
+            fixed('With inventory (beginning plus the lines less end)'),
+            withInventory
+              ? {
+                  t: 'formula',
+                  f: `C${String(open)}+C${String(open - 1)}-C${String(open + 1)}`,
+                  money: true,
+                  result: Number(cost.with_inventory_cents) / 100,
+                }
+              : fixed(
+                  `Not computed: ${asArray(cost.missing)
+                    .map((reason) => workbookText(reason))
+                    .join('; ')}`,
+                ),
+          ],
+          bold: true,
+        });
+        if (withInventory) {
+          checked.push({
+            place,
+            what: 'Cost of goods sold with inventory',
+            cell: `Schedules!C${String(withRow)}`,
+            cents: Number(cost.with_inventory_cents),
+          });
+        }
+        rows.push({
+          cells: [
+            fixed(
+              "The method is the accountant's: both readings are shown and neither is chosen. Expenses above include the cost-of-goods lines.",
+            ),
+          ],
+        });
+      }
+      if (lines.length > 0 && typeof entity.income_total_cents === 'number') {
         const totals: [string, string, number][] = [
           [
             'Income',
-            incomeCells.length === 0 ? '0' : `SUM(${incomeCells.join(',')})`,
+            [
+              incomeCells.length === 0 ? '0' : `SUM(${incomeCells.join(',')})`,
+              ...(reductionCells.length === 0 ? [] : [`SUM(${reductionCells.join(',')})`]),
+            ].join('-'),
             entity.income_total_cents,
           ],
           [
@@ -1152,7 +1379,7 @@ function schedulesSheet(
         checked.push({ place, what: `K-1 box ${box}`, cell: `Schedules!C${String(row)}`, cents });
       }
     }
-    rows.push(...comparisonBlocks(books, key, tripNames));
+    rows.push(...comparisonBlocks(books, key, tripNames, assetFacts?.get(key)));
     const ended = endedOn?.get(key);
     if (ended !== undefined) {
       // One text row. It is not a total, so it is not pushed onto Checks.
@@ -1209,6 +1436,7 @@ function schedulesSheet(
 function checksSheet(
   books: BooksResult,
   checked: readonly Checked[],
+  vehicleChecks: readonly VehicleCheck[],
   ledgerRows: number,
 ): WorkbookSheet {
   const rows: WorkbookRow[] = [
@@ -1241,6 +1469,25 @@ function checksSheet(
       ],
     });
   }
+  for (const check of vehicleChecks) {
+    rows.push({
+      cells: [
+        null,
+        textCell(check.vehicle),
+        fixed(check.what),
+        { t: 'formula', f: check.formula, money: check.money, result: check.books },
+        check.money ? money(Math.round(check.books * 100)) : { t: 'count', v: check.books },
+        {
+          t: 'formula',
+          f: check.money
+            ? `ROUND(${check.formula}-${dollarsConstant(Math.round(check.books * 100))},2)`
+            : `${check.formula}-${String(check.books)}`,
+          money: check.money,
+          result: 0,
+        },
+      ],
+    });
+  }
   const ledgerItems = Number(asObject(books.checks).ledger_items ?? ledgerRows);
   const count = `COUNTIFS(${col('Entry')},${exactCriterion(LEDGER_LINE_ENTRY)})`;
   rows.push({
@@ -1254,6 +1501,163 @@ function checksSheet(
     ],
   });
   return { name: 'Checks', widths: [9, 28, 40, 16, 16, 14], rows };
+}
+
+// --- Vehicles ------------------------------------------------------------------------------
+
+const VEHICLE_USE_NOTE =
+  "The vehicle's actual cost, its own miles and every place that uses it are on the Vehicles sheet.";
+function milesCell(value: unknown, none: string): WorkbookCell {
+  const miles = typeof value === 'string' && value !== '' ? Number(value) : NaN;
+  return Number.isFinite(miles) ? { t: 'count', v: miles } : fixed(none);
+}
+
+/** A whole-car figure the Checks sheet re-adds from the Vehicles sheet's own cells. */
+interface VehicleCheck {
+  readonly vehicle: string;
+  readonly what: string;
+  readonly formula: string;
+  /** The books' figure: dollars for money, a miles count otherwise. */
+  readonly books: number;
+  readonly money: boolean;
+}
+
+/**
+ * One table per car (decision record 0189): a row per place that uses it, then the whole car's
+ * figures and its own miles. The Checks sheet re-adds the places' standard figures against the
+ * car's, and the places' miles with the commuting, personal and unclassified miles against the
+ * total.
+ */
+function vehiclesSheet(
+  books: BooksResult,
+  places: ReadonlyMap<string, PlaceRef>,
+): { sheet: WorkbookSheet; checks: VehicleCheck[] } {
+  const rows: WorkbookRow[] = [
+    {
+      cells: [
+        fixed(
+          'Each vehicle with the places that use it. Both methods are shown; neither is booked in place of the other.',
+        ),
+      ],
+    },
+  ];
+  const checks: VehicleCheck[] = [];
+  const at = (): number => rows.length + 1;
+  const cellOf = (column: string, row: number): string => `Vehicles!${column}${String(row)}`;
+  const cellsOf = (column: string, first: number, last: number): string[] =>
+    Array.from({ length: last - first + 1 }, (_, index) => cellOf(column, first + index));
+  for (const vehicle of asArray(books.vehicles).map(asObject)) {
+    const uses = asArray(vehicle.uses).map(asObject);
+    rows.push(
+      { cells: [] },
+      { cells: [textCell(vehicle.vehicle), textCell(vehicle.description)], bold: true },
+      {
+        cells: [
+          'Place',
+          'Schedule',
+          'Miles',
+          'Miles from',
+          'Of total miles',
+          'Standard mileage',
+          'Band cover',
+        ].map(fixed),
+        bold: true,
+      },
+    );
+    const firstUse = at();
+    for (const use of uses) {
+      const place = places.get(text(use.entity));
+      rows.push({
+        cells: [
+          place === undefined ? textCell(use.entity) : fixed(place.name),
+          fixed(place?.schedule ?? '-'),
+          milesCell(use.miles, '-'),
+          fixed(vehicleMilesWords(use)),
+          fixed(vehicleShareWords(use)),
+          figure(use.standard_mileage_cents, use.standard_mileage),
+          fixed(use.standard_complete === true ? 'yes' : 'no'),
+        ],
+      });
+    }
+    const lastUse = at() - 1;
+    const fact = (label: string, cell: WorkbookCell): number => {
+      rows.push({ cells: [fixed(label), cell] });
+      return at() - 1;
+    };
+    fact(
+      'Standard mileage, whole vehicle',
+      figure(vehicle.standard_mileage_cents, vehicle.standard_mileage),
+    );
+    fact('Actual cost, whole vehicle', figure(vehicle.actual_cost_cents, vehicle.actual_cost));
+    fact(
+      'Not available when',
+      textCell(asArray(vehicle.unavailable_reasons).map(text).join(', ') || '-'),
+    );
+    fact('Total miles', milesCell(vehicle.total_miles, 'not stated'));
+    const commuting = fact('Commuting miles', milesCell(vehicle.commuting_miles, 'not stated'));
+    const personal = fact('Personal miles', milesCell(vehicle.personal_miles, 'not stated'));
+    const unclassified = fact('Unclassified miles', milesCell(vehicle.unclassified_miles, '-'));
+    const bySchedule = asObject(vehicle.miles_by_schedule);
+    fact('Schedule C miles', milesCell(bySchedule.C, '-'));
+    fact('Schedule E miles', milesCell(bySchedule.E, '-'));
+    if (typeof vehicle.note === 'string') rows.push({ cells: [textCell(vehicle.note)] });
+    const otherPlaceTrips = intOrNull(vehicle.other_place_trips) ?? 0;
+    if (otherPlaceTrips > 0) {
+      rows.push({ cells: [fixed(`${otherPlaceTripsWords(otherPlaceTrips)}.`)] });
+    }
+    if (uses.length > 1) rows.push({ cells: [fixed(VEHICLE_SPLIT_NOTE)] });
+    const beside = asArray(vehicle.trips_beside).map(asObject);
+    if (beside.length > 0) {
+      rows.push({
+        cells: [
+          'Trips by a place with no use',
+          'Trips with miles',
+          'Logged miles',
+          'Trips with no miles stated',
+        ].map(fixed),
+        bold: true,
+      });
+      for (const place of beside) {
+        const ref = places.get(text(place.entity));
+        rows.push({
+          cells: [
+            ref === undefined ? textCell(place.entity) : fixed(ref.name),
+            { t: 'count', v: Number(place.trip_count) },
+            { t: 'count', v: Number(place.trip_miles) },
+            { t: 'count', v: Number(place.trip_miles_unstated) },
+          ],
+        });
+      }
+      rows.push({ cells: [fixed(VEHICLE_TRIPS_BESIDE_NOTE)] });
+    }
+    if (uses.length === 0) continue;
+    const name = text(vehicle.vehicle);
+    if (typeof vehicle.standard_mileage_cents === 'number') {
+      checks.push({
+        vehicle: name,
+        what: "Places' standard mileage",
+        formula: `SUM(${cellsOf('F', firstUse, lastUse).join(',')})`,
+        books: vehicle.standard_mileage_cents / 100,
+        money: true,
+      });
+    }
+    const total = typeof vehicle.total_miles === 'string' ? Number(vehicle.total_miles) : NaN;
+    if (Number.isFinite(total) && typeof vehicle.unclassified_miles === 'string') {
+      const stated = [
+        ...(typeof vehicle.commuting_miles === 'string' ? [cellOf('B', commuting)] : []),
+        ...(typeof vehicle.personal_miles === 'string' ? [cellOf('B', personal)] : []),
+        cellOf('B', unclassified),
+      ];
+      checks.push({
+        vehicle: name,
+        what: "Places' miles, commuting, personal and unclassified",
+        formula: `SUM(${[...cellsOf('C', firstUse, lastUse), ...stated].join(',')})`,
+        books: total,
+        money: false,
+      });
+    }
+  }
+  return { sheet: { name: 'Vehicles', widths: [34, 30, 12, 34, 20, 18, 12], rows }, checks };
 }
 
 // --- Open items ----------------------------------------------------------------------------
@@ -1285,6 +1689,10 @@ export const NO_RATE_NOTE =
 /** The Open items block of the person's own questions (issue #1382), the report group's title. */
 export const PERSON_QUESTIONS_HEADING = 'Questions you asked';
 
+/** The workbook's block title for the places' standing "I don't have one" kinds (issue #1824):
+ *  the report group's same words, so the two surfaces name the group the same way. */
+export const MISSING_KINDS_TITLE = 'Documents the person does not have';
+
 /** A treatment-choice item as the block shows it, worded as the report words it: a tie item's
  *  sentence over the advice body, else the advice title over the same body. The tie sentence is
  *  code copy over the ledger's date and cents and a vendor through the display gate, so it passes
@@ -1300,8 +1708,6 @@ function adviceItemWords(item: WorkbookAdviceItem): {
   };
 }
 
-/** One books outside_year row as the block shows it: its date, what it is, its document, and its
- *  amount and currency as recorded. */
 interface OutsideYearEntry {
   readonly date: string;
   /** The gated vendor of a line; a payment's parcels or a cost's kind, in code words. */
@@ -1418,6 +1824,64 @@ function payerIncome(
   return { cents, lines };
 }
 
+/** The businesses whose books carry a Part III row: each has one open item (issue #1951). */
+function costOfGoodsPlaces(inputs: WorkbookInputs): string[] {
+  return asArray(inputs.books.cost_of_goods).map((row) => workbookName(asObject(row).entity_name));
+}
+
+/** A sold asset's open-item sentence through the workbook's name gate, the Report's wording. */
+function assetSaleOf(sale: NonNullable<WorkbookInputs['assetSales']>[number]): string {
+  return assetSaleSentence(
+    workbookName(sale.place),
+    workbookName(sale.asset),
+    sale.disposedOn,
+    sale.proceedsCents,
+  );
+}
+
+/** The equipment rows the run carries at a share at or below the rules data's threshold, as the
+ *  Report's open item words them: read from the books' own expensing-or-MACRS rows, so the sheet
+ *  needs no input. The threshold is the row's own (`share_threshold_pct`, from the rules data). */
+function equipmentShareItems(books: BooksResult): { title: string; sentences: string[] } {
+  const names = new Map(placesOf(books).map(([key, place]) => [key, place.name]));
+  const rows = asArray(books.expense_macrs)
+    .map(asObject)
+    .filter(
+      (row) =>
+        asArray(row.over_limits).includes(EQUIPMENT_SHARE_LIMIT) &&
+        typeof row.share_threshold_pct === 'number',
+    );
+  const threshold = Number(rows[0]?.share_threshold_pct ?? 0);
+  return {
+    title: equipmentShareTitle(threshold),
+    sentences: rows.map((row) =>
+      equipmentShareSentence(
+        names.get(text(row.entity)) ?? workbookName(row.entity),
+        workbookName(row.asset),
+        Number(row.share_threshold_pct),
+      ),
+    ),
+  };
+}
+
+/** The recorded equipment shares no asset of these books takes (issue #1950), as the Report's
+ *  open item words them, read from the books' own `equipment_shares_unmatched` rows. */
+function unmatchedShareItems(inputs: WorkbookInputs): string[] {
+  const { books } = inputs;
+  const names = new Map(placesOf(books).map(([key, place]) => [key, place.name]));
+  return asArray(books.equipment_shares_unmatched)
+    .map(asObject)
+    .map((row) =>
+      unmatchedShareSentence(
+        names.get(text(row.entity)) ??
+          inputs.placeNames?.get(text(row.entity)) ??
+          UNMATCHED_SHARE_PLACE_GONE,
+        workbookName(row.asset),
+        text(row.placed_in_service),
+      ),
+    );
+}
+
 function openItemsSheet(inputs: WorkbookInputs, linesRows: readonly WorkbookRow[]): WorkbookSheet {
   const rows: WorkbookRow[] = [];
   const questions = inputs.questions ?? [];
@@ -1493,6 +1957,21 @@ function openItemsSheet(inputs: WorkbookInputs, linesRows: readonly WorkbookRow[
       });
     });
   }
+  // The lines' standing "I don't have one" kinds (issue #1824), fixed code text: the report's
+  // same sentence, one row per line.
+  if (inputs.missingKindItems !== undefined) {
+    rows.push({ cells: [] }, { cells: [fixed(MISSING_KINDS_TITLE)], bold: true });
+    if (inputs.missingKindItems.length === 0) rows.push({ cells: [fixed('None.')] });
+    else rows.push({ cells: ['No.', 'Item'].map(fixed), bold: true });
+    inputs.missingKindItems.forEach((item, index) => {
+      rows.push({
+        cells: [
+          { t: 'count', v: index + 1 },
+          nameCell(missingKindsItemText(workbookName(item.lineName), item.kinds)),
+        ],
+      });
+    });
+  }
   if (inputs.rentalsWithoutCostDocuments !== undefined) {
     rows.push({ cells: [] }, { cells: [fixed(NO_EXPENSE_DOCUMENTS_TITLE)], bold: true });
     if (inputs.rentalsWithoutCostDocuments.length === 0) rows.push({ cells: [fixed('None.')] });
@@ -1504,6 +1983,42 @@ function openItemsSheet(inputs: WorkbookInputs, linesRows: readonly WorkbookRow[
           nameCell(noExpenseDocumentsSentence(workbookName(place))),
         ],
       });
+    });
+  }
+  const costPlaces = costOfGoodsPlaces(inputs);
+  if (costPlaces.length > 0) {
+    rows.push({ cells: [] }, { cells: [fixed(COST_OF_GOODS_ITEM_TITLE)], bold: true });
+    rows.push({ cells: ['No.', 'Item'].map(fixed), bold: true });
+    costPlaces.forEach((place, index) => {
+      rows.push({
+        cells: [{ t: 'count', v: index + 1 }, nameCell(costOfGoodsItemSentence(place))],
+      });
+    });
+  }
+  const assetSales = inputs.assetSales ?? [];
+  if (assetSales.length > 0) {
+    rows.push({ cells: [] }, { cells: [fixed(ASSET_SALE_TITLE)], bold: true });
+    rows.push({ cells: ['No.', 'Item'].map(fixed), bold: true });
+    assetSales.forEach((sale, index) => {
+      rows.push({
+        cells: [{ t: 'count', v: index + 1 }, nameCell(assetSaleOf(sale))],
+      });
+    });
+  }
+  const equipmentShares = equipmentShareItems(inputs.books);
+  if (equipmentShares.sentences.length > 0) {
+    rows.push({ cells: [] }, { cells: [fixed(equipmentShares.title)], bold: true });
+    rows.push({ cells: ['No.', 'Item'].map(fixed), bold: true });
+    equipmentShares.sentences.forEach((sentence, index) => {
+      rows.push({ cells: [{ t: 'count', v: index + 1 }, nameCell(sentence)] });
+    });
+  }
+  const unmatchedShares = unmatchedShareItems(inputs);
+  if (unmatchedShares.length > 0) {
+    rows.push({ cells: [] }, { cells: [fixed(UNMATCHED_SHARE_TITLE)], bold: true });
+    rows.push({ cells: ['No.', 'Item'].map(fixed), bold: true });
+    unmatchedShares.forEach((sentence, index) => {
+      rows.push({ cells: [{ t: 'count', v: index + 1 }, nameCell(sentence)] });
     });
   }
   const outside = outsideYearEntries(inputs);
@@ -1711,14 +2226,19 @@ export function workbookModel(inputs: WorkbookInputs): WorkbookSheet[] {
     inputs.books,
     placeList,
     inputs.endedOn,
+    inputs.headerFacts,
+    inputs.rentals1099,
+    inputs.assetFacts,
     inputs.tripNames,
     inputs.donations,
     inputs.sourceLinks ?? new Map<string, string>(),
   );
+  const vehicles = vehiclesSheet(inputs.books, places);
   return [
     lines.sheet,
     schedules.sheet,
-    checksSheet(inputs.books, schedules.checked, lines.ledgerRows),
+    vehicles.sheet,
+    checksSheet(inputs.books, schedules.checked, vehicles.checks, lines.ledgerRows),
     openItemsSheet(inputs, lines.sheet.rows),
   ];
 }
@@ -1760,7 +2280,7 @@ function writeSheet(worksheet: Worksheet, sheet: WorkbookSheet): void {
   });
 }
 
-/** books.xlsx's bytes: the four sheets, recalculated by the spreadsheet when it opens. */
+/** books.xlsx's bytes: the five sheets, recalculated by the spreadsheet when it opens. */
 export async function renderWorkbook(inputs: WorkbookInputs): Promise<Buffer> {
   const workbook = new Workbook();
   workbook.creator = 'Bookette';
@@ -1835,12 +2355,41 @@ export function renderOpenItems(inputs: WorkbookInputs): string {
       );
     }
   }
+  if (inputs.missingKindItems !== undefined) {
+    lines.push('', `## ${MISSING_KINDS_TITLE}`, '');
+    if (inputs.missingKindItems.length === 0) lines.push('None.');
+    for (const item of inputs.missingKindItems) {
+      lines.push(
+        `- ${missingKindsItemText(markdownText(workbookName(item.lineName)), item.kinds)}`,
+      );
+    }
+  }
   if (inputs.rentalsWithoutCostDocuments !== undefined) {
     lines.push('', `## ${NO_EXPENSE_DOCUMENTS_TITLE}`, '');
     if (inputs.rentalsWithoutCostDocuments.length === 0) lines.push('None.');
     for (const place of inputs.rentalsWithoutCostDocuments) {
       lines.push(`- ${workbookName(noExpenseDocumentsSentence(workbookName(place)))}`);
     }
+  }
+  const costPlaces = costOfGoodsPlaces(inputs);
+  if (costPlaces.length > 0) {
+    lines.push('', `## ${COST_OF_GOODS_ITEM_TITLE}`, '');
+    for (const place of costPlaces) lines.push(`- ${workbookName(costOfGoodsItemSentence(place))}`);
+  }
+  const assetSales = inputs.assetSales ?? [];
+  if (assetSales.length > 0) {
+    lines.push('', `## ${ASSET_SALE_TITLE}`, '');
+    for (const sale of assetSales) lines.push(`- ${workbookName(assetSaleOf(sale))}`);
+  }
+  const equipmentShares = equipmentShareItems(inputs.books);
+  if (equipmentShares.sentences.length > 0) {
+    lines.push('', `## ${equipmentShares.title}`, '');
+    for (const sentence of equipmentShares.sentences) lines.push(`- ${workbookName(sentence)}`);
+  }
+  const unmatchedShares = unmatchedShareItems(inputs);
+  if (unmatchedShares.length > 0) {
+    lines.push('', `## ${UNMATCHED_SHARE_TITLE}`, '');
+    for (const sentence of unmatchedShares) lines.push(`- ${workbookName(sentence)}`);
   }
   lines.push('', `## ${OUTSIDE_YEAR_HEADING}`, '');
   const outside = outsideYearEntries(inputs);

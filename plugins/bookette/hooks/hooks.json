@@ -45,6 +45,21 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/dist/bin/plugin-hook-entry.js",
+              "--fail-open"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

@@ -53,6 +53,7 @@
       { "fact": "services", "subject": "entity" },
       { "fact": "home_office", "subject": "entity" },
       { "fact": "miles", "subject": "use" },
+      { "fact": "log_label", "subject": "document" },
       {
         "fact": "pass_through",
         "subject": "document",

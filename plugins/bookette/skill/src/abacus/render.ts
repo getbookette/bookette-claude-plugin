@@ -2,10 +2,18 @@
  * What a build shows: books.md, rendered from the result exactly as books.json carries it, and the
  * rows `pipeline build` prints for the agent to act on. Both read the result alone.
  */
+import { EQUIPMENT_SHARE_LIMIT } from '../capital-costs';
+import { equipmentShareNote } from '../header-facts';
 import { fmtCents } from '../money';
 import type { BooksResult } from './compose';
 import { DAY_TRIP_PER_DIEM } from '../comparison-words';
-import { vehicleMilesWords, vehicleUseEntities } from './vehicles';
+import {
+  VEHICLE_SPLIT_NOTE,
+  VEHICLE_TRIPS_BESIDE_NOTE,
+  vehicleMilesWords,
+  vehicleShareWords,
+  vehicleUseEntities,
+} from './vehicles';
 import { asArray, asObject, intOrNull, named, strOrNull, text, type Json } from './values';
 
 /**
@@ -31,6 +39,10 @@ import { asArray, asObject, intOrNull, named, strOrNull, text, type Json } from 
  *   and every expensing-or-MACRS row (its asset), with what its readings lack (issue #691). An
  *   inputs-only depreciation row the expensing comparison carries is that row's, never
  *   `missing_rules_data`.
+ * - `vehicle_split`: a vehicle more than one place uses (decision record 0189), with its places,
+ *   whether its total miles are stated and its unclassified miles — the open item saying the
+ *   places' miles are shown beside the car's and nothing is booked from a share, and the facts
+ *   step 4 asks about.
  */
 export type ActionRow =
   | { kind: 'missing_rules_data'; entity: string; asset: string | null; reason: string }
@@ -66,7 +78,14 @@ export type ActionRow =
       asset: string | null;
       missing: string[];
     }
-  | { kind: 'statement_mismatch'; stem: string };
+  | { kind: 'statement_mismatch'; stem: string }
+  | {
+      kind: 'vehicle_split';
+      vehicle: string;
+      places: string[];
+      total_miles: string | null;
+      unclassified_miles: string | null;
+    };
 
 export function actionRows(result: BooksResult): ActionRow[] {
   const rows: ActionRow[] = [];
@@ -148,6 +167,17 @@ export function actionRows(result: BooksResult): ActionRow[] {
       missing: asArray(row.missing) as string[],
     });
   }
+  for (const row of asArray(result.vehicles).map(asObject)) {
+    const places = vehicleUseEntities(row);
+    if (places.length < 2) continue;
+    rows.push({
+      kind: 'vehicle_split',
+      vehicle: text(row.vehicle),
+      places,
+      total_miles: strOrNull(row.total_miles),
+      unclassified_miles: strOrNull(row.unclassified_miles),
+    });
+  }
   return rows;
 }
 
@@ -183,9 +213,13 @@ export function renderMarkdown(result: BooksResult): string {
         lines.push(`| ${line} | ${text((slot as Json).label)} | ${text((slot as Json).total)} |`);
       }
       const meals = hasMeals(rawEntity, tripMeals) ? ' Meals are shown at cost.' : '';
+      const costNote =
+        rawEntity.cost_of_goods === undefined
+          ? ''
+          : ' Expenses include the cost-of-goods lines (36 to 39); line 4 has two readings below.';
       lines.push(
         '',
-        `Income ${text(rawEntity.income_total)}, expenses ${text(rawEntity.expense_total)}, net ${text(rawEntity.net)}.${meals}`,
+        `Income ${text(rawEntity.income_total)}, expenses ${text(rawEntity.expense_total)}, net ${text(rawEntity.net)}.${meals}${costNote}`,
         '',
       );
     }
@@ -214,13 +248,39 @@ export function renderMarkdown(result: BooksResult): string {
         continue;
       }
       lines.push(
-        `| ${text(d.entity)} | ${text(d.asset)} | ${text(d.amount)} | ${fmtCents(BigInt(Number(d.prior_accumulated_cents)))} | ${fmtCents(BigInt(Number(d.accumulated_cents)))} | ${fmtCents(BigInt(Number(d.remaining_basis_cents)))} |`,
+        `| ${text(d.entity)} | ${text(d.asset)} | ${text(d.amount)}${d.full_amount_cents === undefined ? '' : ` (full figure ${fmtCents(BigInt(Number(d.full_amount_cents)))}, share ${text(d.business_use_pct)}%)`} | ${fmtCents(BigInt(Number(d.prior_accumulated_cents)))} | ${fmtCents(BigInt(Number(d.accumulated_cents)))} | ${fmtCents(BigInt(Number(d.remaining_basis_cents)))} |`,
       );
     }
     lines.push(
       `|  | Total | ${fmtCents(BigInt(Number(result.depreciation_total_cents ?? 0)))} |  |  |  |`,
       '',
     );
+    // The working of a share-scaled year (issue #1950): the booked year is the difference of two
+    // scaled cumulative figures, printed as the row's own steps say it.
+    for (const d of depreciation) {
+      const working = asArray(d.steps)
+        .map(text)
+        .filter((step) => step.includes(' at the share = '));
+      if (d.computed !== false && d.full_amount_cents !== undefined && working.length > 0) {
+        lines.push(`${text(d.asset)} at the recorded share: ${working.join('; ')}.`, '');
+      }
+    }
+  }
+  const costOfGoods = asArray(result.cost_of_goods).map(asObject);
+  if (costOfGoods.length > 0) {
+    lines.push('## Cost of goods sold (Schedule C Part III), two readings', '');
+    const money = (cents: unknown): string =>
+      typeof cents === 'number' ? fmtCents(BigInt(cents)) : 'not recorded';
+    for (const row of costOfGoods) {
+      lines.push(
+        `${text(row.entity_name)}: the method is the accountant's, so both readings of line ${text(row.line)} are shown and neither is chosen.`,
+        `- Purchases total (lines 36 to 39, no inventory): ${text(row.purchases_total)}.`,
+        row.with_inventory_cents === null
+          ? `- With inventory: not computed, ${asArray(row.missing).map(text).join('; ')}.`
+          : `- With inventory (beginning ${money(row.opening_inventory_cents)} plus the lines less end ${money(row.closing_inventory_cents)}): ${text(row.with_inventory)}.`,
+        '',
+      );
+    }
   }
   const trips = result.trips as Json[];
   if (trips.length > 0) {
@@ -271,6 +331,48 @@ export function renderMarkdown(result: BooksResult): string {
       'Both methods shown for the accountant; neither is booked in place of the other, and the exclusions are listed, never applied. Parking and tolls stay on their own lines, in neither figure.',
       '',
     );
+    // A car with its own counts, or more than one place, lists each place beside the whole car.
+    for (const vehicle of vehicles) {
+      const uses = asArray(vehicle.uses).map(asObject);
+      if (uses.length < 2 && strOrNull(vehicle.total_miles) === null) continue;
+      const stated = (value: unknown): string => strOrNull(value) ?? 'not stated';
+      const bySchedule = asObject(vehicle.miles_by_schedule);
+      lines.push(
+        `### ${text(vehicle.vehicle)}: miles by place`,
+        '',
+        '| Entity | Schedule | Miles | Of total miles | Standard mileage |',
+        '|---|---|---|---|---|',
+      );
+      for (const use of uses) {
+        lines.push(
+          `| ${text(use.entity)} | ${strOrNull(use.schedule) ?? '-'} | ${strOrNull(use.miles) ?? '-'} | ${vehicleShareWords(use)} | ${use.standard_mileage === null ? 'not computed' : text(use.standard_mileage)} |`,
+        );
+      }
+      lines.push(
+        '',
+        `Total miles ${stated(vehicle.total_miles)}; commuting ${stated(vehicle.commuting_miles)}; personal ${stated(vehicle.personal_miles)}; unclassified ${strOrNull(vehicle.unclassified_miles) ?? '-'}; Schedule C ${text(bySchedule.C)}; Schedule E ${text(bySchedule.E)}.`,
+        '',
+        VEHICLE_SPLIT_NOTE,
+        '',
+      );
+    }
+    for (const vehicle of vehicles) {
+      const beside = asArray(vehicle.trips_beside).map(asObject);
+      if (beside.length === 0) continue;
+      lines.push(
+        `### ${text(vehicle.vehicle)}: trips by places with no use of it`,
+        '',
+        '| Entity | Trips with miles | Logged miles | Trips with no miles stated |',
+        '|---|---|---|---|',
+        ...beside.map(
+          (place) =>
+            `| ${text(place.entity)} | ${text(place.trip_count)} | ${text(place.trip_miles)} | ${text(place.trip_miles_unstated)} |`,
+        ),
+        '',
+        VEHICLE_TRIPS_BESIDE_NOTE,
+        '',
+      );
+    }
   }
   const rentalUse = result.rental_use as Json[] | undefined;
   if (rentalUse !== undefined && rentalUse.length > 0) {
@@ -330,19 +432,37 @@ export function renderMarkdown(result: BooksResult): string {
   }
   const expenseMacrs = result.expense_macrs as Json[] | undefined;
   if (expenseMacrs !== undefined && expenseMacrs.length > 0) {
+    // At a recorded share below 100 the readings are at the share and the full figure sits beside
+    // each (issue #1950); the share item is a note under the table, not a limit "passed".
+    const anyShared = expenseMacrs.some((row) => row.business_use_pct !== undefined);
     lines.push(
       '## Expensing or MACRS, both readings',
       '',
-      '| Entity | Asset | Placed in service | Expensed, year one | MACRS, year one | Convention | Limits passed |',
-      '|---|---|---|---|---|---|---|',
+      `| Entity | Asset | Placed in service |${anyShared ? ' Business use |' : ''} Expensed, year one | MACRS, year one | Convention | Limits passed |`,
+      `|---|---|---|${anyShared ? '---|' : ''}---|---|---|---|`,
     );
+    const atShare = (row: Json, key: 'expensed' | 'macrs'): string => {
+      const shown = key === 'expensed' ? text(row.expensed) : moneyOrNot(row.macrs);
+      const full = row[`full_${key}_cents`];
+      return full === undefined || full === null
+        ? shown
+        : `${shown} (full ${fmtCents(BigInt(Number(full)))} x ${text(row.business_use_pct)}%)`;
+    };
     for (const row of expenseMacrs) {
-      const limits = (row.over_limits as string[]).join(', ');
+      const limits = (row.over_limits as string[])
+        .filter((word) => word !== EQUIPMENT_SHARE_LIMIT)
+        .join(', ');
       lines.push(
-        `| ${text(row.entity)} | ${text(row.asset)} | ${text(row.placed_in_service)} | ${text(row.expensed)} | ${moneyOrNot(row.macrs)} | ${row.convention === null ? '-' : text(row.convention)} | ${limits === '' ? '-' : limits} |`,
+        `| ${text(row.entity)} | ${text(row.asset)} | ${text(row.placed_in_service)} |${anyShared ? ` ${row.business_use_pct === undefined ? '-' : `${text(row.business_use_pct)}%`} |` : ''} ${atShare(row, 'expensed')} | ${atShare(row, 'macrs')} | ${row.convention === null ? '-' : text(row.convention)} | ${limits === '' ? '-' : limits} |`,
       );
     }
-    lines.push('', text(expenseMacrs[0]?.note), '');
+    const notes = [...new Set(expenseMacrs.map((row) => text(row.note)))];
+    lines.push('', ...notes.flatMap((note) => [note, '']));
+    for (const row of expenseMacrs) {
+      if (typeof row.share_threshold_pct === 'number') {
+        lines.push(`${text(row.asset)}: ${equipmentShareNote(row.share_threshold_pct)}`, '');
+      }
+    }
   }
   const donations = result.donations as Json[] | undefined;
   if (donations !== undefined && donations.length > 0) {

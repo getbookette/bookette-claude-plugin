@@ -9,6 +9,10 @@ spelling drift between this data and the synthetic fixtures in
 `packages/test-fixtures/documents/platform-statements/` is a defect; the spec
 pins the fixture-header equality.
 
+A metadata column whose cells print a rental listing's title carries
+`"listing_title": true` (Airbnb's `Listing`; decision record 0190): the books
+checker reads a code-read statement's listing titles from that column alone.
+
 Each file carries `provenance[]` whose URL set equals its `manifest.json`
 `source_url` set — the checker cross-checks the two so they cannot drift.
 Column confidence is per column: `documented` names a column the platform's own
@@ -43,10 +47,22 @@ person's statement was read (invariant 3).
   `Gross Booking Amount`; the gross carries the platform-remitted `Stay Tax We
 Remit`, which prints in the fee figure (issue #1155), while the
   seller-remitted `Stay Tax You Remit` is money the payout pays the owner to
-  remit and keeps its own expense figure; a cross-document claim-row anchor is
-  deferred to issue #1106's design), the
-  stay tax report (the "Taxes Vrbo paid" and "Taxes you pay" sections), and the
-  bank deposit report (the net reconciliation target, "Total Payout").
+  remit and keeps its own expense figure; the retained-deposit anchor pairs the
+  two documents, and its `claim_date` names the column a claim row's date prints
+  in). Its identity ties `Paid By Guest` less `Service Fee`, `Commission`,
+  `VAT on Commission`, `Payment Processing Fee` and `Stay Tax We Remit` to
+  `Payable To You`, summed across the statement's earning and deposit rows
+  (decision record 0190); `Refund` rows, whose money prints in `Payout` alone,
+  stand outside it. UNVERIFIED: that a `Damage Deposit Claim` row prints its
+  kept amount in `Paid By Guest`, `Payable To You` and one deposit column only
+  rests on the synthetic fixture alone (issue #1923). Its limit: it
+  never ties the revenue columns the gross books (`Taxable Revenue`,
+  `Non-Taxable Revenue`, `Tax`), so a misread revenue cell still closes. `Tax`
+  is the stay tax in total, both remitters' shares, and `Paid By Guest` is
+  money the identity reads; both are gross components that print no figure of
+  their own. The other two are the stay tax report (the "Taxes Vrbo paid" and
+  "Taxes you pay" sections) and the bank deposit report (the net reconciliation
+  target, "Total Payout").
 - **uber.json** — the annual tax summary (the documented "Fare Breakdown"
   section carries gross; promotions live in the recalled "Other Income
   Breakdown" as the 1099-NEC stream) and the weekly earnings statement (rows

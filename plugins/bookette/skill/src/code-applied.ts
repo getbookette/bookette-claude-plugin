@@ -812,12 +812,17 @@ export function tripRegisterChanges(
       if (trip !== null && trip.entity !== null) resolved.push({ key, effect, trip });
     }
   }
-  // A row two confirmed trips of its entity both cover is the person's to place, not code's.
+  // A row two confirmed trips of its entity both cover is the person's to place, not code's. One
+  // trip whose stops were answered apart (step 4) is one trip, however many answers carry it.
   const contested = (row: CodeAppliedRow, entity: string | null | undefined): boolean =>
-    resolved.filter(
-      (candidate) =>
-        candidate.trip.entity === entity && insideSegments(row.date, candidate.effect.segments),
-    ).length > 1;
+    new Set(
+      resolved
+        .filter(
+          (candidate) =>
+            candidate.trip.entity === entity && insideSegments(row.date, candidate.effect.segments),
+        )
+        .map((candidate) => candidate.trip),
+    ).size > 1;
   for (const [index, [key, staged]] of entries.entries()) {
     for (const { effect, trip } of resolved.filter((candidate) => candidate.key === key)) {
       if (trip.entity === null) continue;

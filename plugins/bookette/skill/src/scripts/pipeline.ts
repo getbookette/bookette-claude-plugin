@@ -33,7 +33,11 @@ import { reviewModeOf, type ReviewMode } from '../review-mode';
 import { WAITING_LINES_FILE, waitingLineIds } from '../waiting-lines';
 import { actionRows, writeBooks, type ActionRow } from './build_books';
 import { checkOutputs, type Problem } from './check_outputs';
+import { stagedLogOf, sumDrives } from '../mileage-log';
+import type { RateBand } from '../mileage-log';
+import { stagedMileageBands } from './profile';
 import { markPassThroughTies, spellWorkspaceQuestionKeys } from './question_keys';
+import { layLogFigures } from './vehicle_logs';
 import {
   absoluteCents,
   digestRows,
@@ -66,6 +70,19 @@ export type StartDocument = {
   /** A staged reading's SKIPPED pages, by their skip reason. */
   skipped?: Record<string, number[]>;
   unreadable?: number[];
+  /** A staged mileage log's purpose labels as printed, each with its drive count, and the typed
+   *  problems code read it with (issue #1944): what the label mapping is written from. */
+  log?: StartLog;
+};
+
+/** A staged log as `start` prints it: no mile, only the car code ties it to (none when it has
+ *  none), the labels and how many drives each has. */
+export type StartLog = {
+  vehicle?: string;
+  labels: { label: string; drives: number }[];
+  /** How many drives fall outside the year's rate periods: summed nowhere, and noted (step 7). */
+  outside_year?: number;
+  problems?: string[];
 };
 
 /**
@@ -239,6 +256,7 @@ function strOrNull(value: unknown): string | null {
 }
 
 type Reading = {
+  log: StartLog | null;
   pages: number;
   hint: string | null;
   notRead: Record<string, number[]>;
@@ -247,7 +265,7 @@ type Reading = {
 };
 
 /** A staged reading's hint and page statuses, or null when the file is not a reading. */
-function readingOf(path: string): Reading | null {
+function readingOf(path: string, bands: readonly RateBand[]): Reading | null {
   const reading = record(loadJson(path));
   if (reading === null || !Array.isArray(reading['pages'])) return null;
   const notRead: Record<string, number[]> = {};
@@ -264,7 +282,24 @@ function readingOf(path: string): Reading | null {
     }
     if (page['status'] === 'unreadable') unreadable.push(number);
   }
+  const log = stagedLogOf(reading);
+  const summed = log === null ? null : sumDrives(log.drives, bands);
   return {
+    log:
+      log === null || summed === null
+        ? null
+        : {
+            ...(typeof reading['log_vehicle'] === 'string'
+              ? { vehicle: reading['log_vehicle'] }
+              : {}),
+            // The labels the anchors hold a mapping to: those of the drives within the year.
+            labels: summed.purposes.map((each) => ({
+              label: each.purpose,
+              drives: each.records.length,
+            })),
+            ...(summed.outside.length > 0 ? { outside_year: summed.outside.length } : {}),
+            ...(log.problems.length > 0 ? { problems: [...log.problems] } : {}),
+          },
     pages: reading['pages'].length,
     hint: strOrNull(reading['hint_entity']),
     notRead,
@@ -280,11 +315,16 @@ function withReading(row: StartDocument, reading: Reading): StartDocument {
   if (Object.keys(reading.notRead).length > 0) out.not_read = reading.notRead;
   if (Object.keys(reading.skipped).length > 0) out.skipped = reading.skipped;
   if (reading.unreadable.length > 0) out.unreadable = reading.unreadable;
+  if (reading.log !== null) out.log = reading.log;
   return out;
 }
 
 /** The batch summary, after the inventory is written. */
-export async function start(workspace: string): Promise<StartSummary> {
+export async function start(
+  workspace: string,
+  skillDir: string = join(__dirname, '..', '..'),
+): Promise<StartSummary> {
+  const bands = stagedMileageBands(workspace, skillDir).map(({ from, to }) => ({ from, to }));
   const { rows, totals, possible_duplicates } = await writeInventory(workspace);
   const extractions = join(workspace, 'extractions');
   const staged = new Set(
@@ -296,7 +336,7 @@ export async function start(workspace: string): Promise<StartSummary> {
   const paired = new Set<string>();
   for (const row of rows) {
     const name = readingNameOf(row.file);
-    const reading = staged.has(name) ? readingOf(join(extractions, name)) : null;
+    const reading = staged.has(name) ? readingOf(join(extractions, name), bands) : null;
     if (reading !== null) paired.add(name);
     const base: StartDocument = { doc: row.file };
     if (row.pages !== null) base.pages = row.pages;
@@ -304,7 +344,7 @@ export async function start(workspace: string): Promise<StartSummary> {
     documents.push(reading === null ? base : withReading(base, reading));
   }
   for (const name of [...staged].filter((entry) => !paired.has(entry)).sort()) {
-    const reading = readingOf(join(extractions, name));
+    const reading = readingOf(join(extractions, name), bands);
     if (reading === null) continue;
     const stem = name.slice(0, -'.json'.length);
     documents.push(withReading({ doc: stem, pages: reading.pages }, reading));
@@ -377,6 +417,8 @@ export function build(workspace: string, skillDir: string): BuildVerdict {
     actions: [],
   };
   try {
+    // A log's figures are code's: laid into the resolved profile before anything reads it.
+    layLogFigures(workspace, skillDir);
     verdict.assigned = assignWorkspaceLedger(workspace);
     // With the ledger ids fixed, the open questions' keys can be spelled from what they cite.
     spellWorkspaceQuestionKeys(workspace, skillDir);
@@ -447,7 +489,7 @@ export async function pipeline(
   if (stage === 'start') {
     // Compact: the summary is read by the model, and a pretty-printed one would cross the CLI's
     // tool-result spill at a few hundred pages.
-    print(JSON.stringify(await start(workspace)));
+    print(JSON.stringify(await start(workspace, skillDir)));
     return 0;
   }
   if (stage === 'build') {

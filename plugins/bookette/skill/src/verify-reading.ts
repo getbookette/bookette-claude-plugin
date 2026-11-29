@@ -8,6 +8,7 @@
 // client and the skill's dependency set does not grow; both surfaces share this one extraction
 // and one comparison, so they cannot disagree about what "differs" means.
 
+import { isIncomeDocument } from './document-status';
 import { VERIFY_READING_KEY_PREFIX, parseEffect } from './effects';
 import { fmtCents, readingTotalCents } from './money';
 
@@ -93,10 +94,11 @@ export interface VerifyBookedLine {
 
 /** One document of the pass's input, as each surface knows it: the document's key and cite
  *  tokens, its gated display label, whether it has no text layer (the per-surface fact — the
- *  SaaS parse store's page kinds, the folder inventory's null first lines), its first reading's
- *  figures, the currency the reading printed, and the lines booked from it. */
+ *  SaaS parse store's page kinds, the folder's original being a raster image), its first
+ *  reading's figures, the currency the reading printed, and the lines booked from it. */
 export interface VerifyDocument {
-  /** The key's document word, `doc_<n>`: the staged reading's token both surfaces carry. */
+  /** The key's document word: the SaaS's `doc_<id>`, the folder's staged reading stem — the
+   *  token each surface's key and stored reading are named by. */
   readonly docId: string;
   /** The document cite as the surface resolves citations: the staged file token or inbox path. */
   readonly documentCite: string;
@@ -104,6 +106,9 @@ export interface VerifyDocument {
   readonly label: string;
   /** No text layer: a scan or photograph, the class the second read exists for. */
   readonly noTextLayer: boolean;
+  /** The document's declared type, as the staged reading names it (`doc_type`); null when the
+   *  reading names none. */
+  readonly docType: string | null;
   /** The reading's own currency word (three uppercase letters), or null when it printed none;
    *  the correcting option's amounts are in it, as `line_correction` requires. */
   readonly currency: string | null;
@@ -195,13 +200,19 @@ export function verifyReadingKey(docId: string): string {
 
 /**
  * The documents the pass must second-read: the scan/photo-sourced documents whose lines the
- * ledger books — a document nothing booked from keeps today's path, whatever its scores. The
- * caller composes each document's figures and booked lines from its own stores (the run's
- * `documents.json` and ledger on both surfaces); this is the one rule both surfaces share for
- * who is in, so the billed pass is bounded the same way twice.
+ * ledger books — a document nothing booked from keeps today's path, whatever its scores —
+ * except an income document (0133 item 1). The caller composes each document's figures and
+ * booked lines from its own stores (the run's `documents.json` and ledger on both surfaces);
+ * this is the one rule both surfaces share for who is in, so the billed pass is bounded the
+ * same way twice.
  */
 export function documentsToSecondRead<T extends VerifyDocument>(documents: readonly T[]): T[] {
-  return documents.filter((document) => document.noTextLayer && document.bookedLines.length > 0);
+  return documents.filter(
+    (document) =>
+      document.noTextLayer &&
+      document.bookedLines.length > 0 &&
+      !isIncomeDocument(document.docType),
+  );
 }
 
 /** The one booked line whose amount the figure's first reading is, or null. */

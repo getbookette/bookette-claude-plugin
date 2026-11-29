@@ -1,14 +1,12 @@
 // The businesses, properties and K-1 interests a person declares (issue #898, decision record
 // 0116): the one validator every surface that writes an `entities` row shares — the onboarding
-// cards, the Account form and a confirmed chat chip. Every text field goes through
-// `personTextProblem`, the gate the services note already uses, so an accepted value never makes a
-// later run reject; the importer gains no new gate. The schedule is derived from the kind and is
-// never posted: a short-term rental is stored on E, and whether it belongs on C is the
-// accountant's call through the skill's finding (invariant 5). A property's price paid and the day
-// it was first rented become its declared purchase, an `assets` row with no class chosen (the
-// record's amendment): the skill's rules data carries no class for a short-term rental, and the
-// land split belongs to the documents or the accountant. Pure and filesystem-free, so a client
-// bundle may import it.
+// cards, the Account form and a confirmed chat chip. Every text field passes `personTextProblem`,
+// the gate the services note already uses, so an accepted value never makes a later run reject;
+// the importer gains no new gate. The schedule is derived from the kind and never posted: whether a
+// short-term rental belongs on C is the accountant's call (invariant 5). A property's purchase
+// becomes an `assets` row with no class chosen (the record's amendment): the rules data carries no
+// class for a short-term rental, and the land split belongs to the documents or the accountant.
+// Pure, so a client bundle may import it.
 
 import { foldForScan } from '@bookette/identifier-scan';
 
@@ -62,7 +60,37 @@ const SCHEDULE_OF_KIND = {
   S_CORP: 'K1',
 } as const satisfies Record<DeclaredEntityKind, DeclaredEntitySchedule>;
 
+/** The accounting methods a business may record (Schedule C line F): the person's own fact, never
+ *  picked or suggested by Bookette (invariant 5). */
+export const ACCOUNTING_METHODS = ['cash', 'accrual', 'other'] as const;
+export type AccountingMethod = (typeof ACCOUNTING_METHODS)[number];
+export const isAccountingMethod = (value: string): value is AccountingMethod =>
+  (ACCOUNTING_METHODS as readonly string[]).includes(value);
+
+/**
+ * Schedule E's property types a rental records beyond the form's vacation/short-term rental,
+ * which is the kind `STR_RENTAL` and never stored here: the person's own fact (invariant 5).
+ */
+export const PROPERTY_TYPES = [
+  'single_family',
+  'multi_family',
+  'commercial',
+  'land',
+  'royalties',
+  'self_rental',
+  'other',
+] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+export const isPropertyType = (value: string): value is PropertyType =>
+  (PROPERTY_TYPES as readonly string[]).includes(value);
+
+/** Schedule C line B: six digits. */
+export const ACTIVITY_CODE_PATTERN = /^\d{6}$/;
+
 const ADDRESS_KINDS: readonly DeclaredEntityKind[] = ['RENTAL', 'STR_RENTAL'];
+const PROPERTY_TYPE_KINDS: readonly DeclaredEntityKind[] = ['RENTAL'];
+// Schedule E asks the pair once for all rentals, so no rental carries it.
+const PAYMENTS_1099_KINDS: readonly DeclaredEntityKind[] = ['BUSINESS'];
 const ACTIVITY_KINDS: readonly DeclaredEntityKind[] = ['BUSINESS'];
 const PAYER_KINDS: readonly DeclaredEntityKind[] = ['BUSINESS'];
 const ALIAS_KINDS: readonly DeclaredEntityKind[] = ['BUSINESS'];
@@ -70,6 +98,8 @@ const LISTING_KINDS: readonly DeclaredEntityKind[] = ['RENTAL', 'STR_RENTAL'];
 const PURCHASE_KINDS: readonly DeclaredEntityKind[] = ['RENTAL', 'STR_RENTAL'];
 const EIN_KINDS: readonly DeclaredEntityKind[] = ['BUSINESS', 'PARTNERSHIP', 'S_CORP'];
 const ENDED_KINDS: readonly DeclaredEntityKind[] = ['RENTAL', 'STR_RENTAL', 'BUSINESS'];
+// The home office is a Schedule C business's, and so are the home's own cost, land and first-use day.
+const HOME_BASIS_KINDS: readonly DeclaredEntityKind[] = ['BUSINESS'];
 
 /** The schedule a kind is stored on; the database's schedule-kind CHECK agrees (ADR 0068). */
 export function scheduleOfKind(kind: DeclaredEntityKind): DeclaredEntitySchedule {
@@ -88,6 +118,13 @@ export interface DeclaredEntityInput {
   readonly ownershipPct?: string | null;
   readonly placedInService?: string | null;
   readonly activity?: string | null;
+  readonly activityCode?: string | null;
+  readonly accountingMethod?: string | null;
+  readonly made1099Payments?: boolean | null;
+  /** Whether those 1099s were filed; stated only when `made1099Payments` is true. */
+  readonly filed1099s?: boolean | null;
+  /** A rental's Schedule E type from `PROPERTY_TYPES`; a short-term rental's is its kind. */
+  readonly propertyType?: string | null;
   readonly ein?: string | null;
   /** Who pays a business, as the person names them; an empty list is none. */
   readonly payers?: readonly string[] | null;
@@ -96,9 +133,7 @@ export interface DeclaredEntityInput {
   /** The platforms and listing ids or titles a rental is let through, as its statements print
    *  them ("Vrbo 4820193", "Airbnb Seaside Cottage"); an empty list is none. */
   readonly listings?: readonly string[] | null;
-  /** A property's price paid, in integer cents. */
   readonly pricePaidCents?: number | null;
-  /** The day a property was first rented: the declared purchase's placed-in-service day. */
   readonly firstRentedOn?: string | null;
   /**
    * The month a property stopped being rented (or was sold), or a business stopped, as
@@ -106,6 +141,11 @@ export interface DeclaredEntityInput {
    * before the placed-in-service month. Null or blank clears it.
    */
   readonly endedOn?: string | null;
+  /** A business's home: its own cost in integer cents, the land's part of it, and the day it was
+   *  first used for the business. Recorded for the accountant; no figure reads them. */
+  readonly homeCostCents?: number | null;
+  readonly homeLandValueCents?: number | null;
+  readonly homeFirstUsedOn?: string | null;
 }
 
 /** What the validator judges a declaration against: the workspace it is declared in. */
@@ -124,12 +164,20 @@ export interface DeclaredEntity {
   readonly ownershipPct: string | null;
   readonly placedInService: string | null;
   readonly activity: string | null;
+  readonly activityCode: string | null;
+  readonly accountingMethod: AccountingMethod | null;
+  readonly made1099Payments: boolean | null;
+  readonly filed1099s: boolean | null;
+  readonly propertyType: PropertyType | null;
   readonly ein: string | null;
   readonly payers: readonly string[] | null;
   readonly aliases: readonly string[] | null;
   readonly listings: readonly string[] | null;
   /** The end month as the column stores it, the first of the month (`YYYY-MM-01`), or null. */
   readonly endedOn: string | null;
+  readonly homeCostCents: number | null;
+  readonly homeLandValueCents: number | null;
+  readonly homeFirstUsedOn: string | null;
   /**
    * The property's declared purchase, present when the declaration carries the price paid and the
    * first-rented day; the register's row needs both, so either alone is refused as
@@ -145,7 +193,6 @@ export interface DeclaredEntity {
  */
 export const DECLARED_PURCHASE_DESCRIPTION = 'Declared purchase';
 
-/** The inputs of a property's declared purchase: the `assets` row's cost and in-service day. */
 export interface DeclaredPurchase {
   readonly costBasisCents: number;
   readonly placedInService: string;
@@ -181,6 +228,23 @@ class Refused extends Error {
     this.code = code;
     this.field = field;
   }
+}
+
+/** Whether a posted yes-or-no fact is a boolean or null, whatever its declared type. */
+function isFlag(value: unknown): boolean {
+  return value === null || typeof value === 'boolean';
+}
+
+/** The half of a 1099 pair that breaks the form's rule, or null when the pair holds: each half is
+ *  yes, no or not stated (null), and the filed answer is stated only under a yes. Schedule C's
+ *  per-business pair and Schedule E's once-for-all-rentals pair share it. */
+export function payments1099PairProblem(
+  made: unknown,
+  filed: unknown,
+): 'made1099Payments' | 'filed1099s' | null {
+  if (!isFlag(made)) return 'made1099Payments';
+  if (!isFlag(filed)) return 'filed1099s';
+  return filed !== null && made !== true ? 'filed1099s' : null;
 }
 
 /** An optional input as stored: absent, null and blank (after trimming) are all null. */
@@ -245,6 +309,20 @@ function pricePaid(value: number | null | undefined): number | null {
   return value;
 }
 
+// home_cost_cents and home_land_value_cents are bigints the web reads as numbers: a non-negative
+// safe integer, which the table's CHECK also holds.
+function homeCents(
+  value: number | null | undefined,
+  kind: DeclaredEntityKind,
+  field: 'homeCostCents' | 'homeLandValueCents',
+): number | null {
+  if (value === null || value === undefined) return null;
+  if (!Number.isInteger(value)) throw new Refused('malformed', field);
+  if (!HOME_BASIS_KINDS.includes(kind)) throw new Refused('kind', field);
+  if (value < 0 || !Number.isSafeInteger(value)) throw new Refused('range', field);
+  return value;
+}
+
 /**
  * The end month as stored, `YYYY-MM-01`, from the posted `YYYY-MM`: a calendar month of the tax
  * year, and not before the month the entity was placed in service when that day is recorded.
@@ -278,6 +356,45 @@ export function validateDeclaredEntity(
     const name = text(input.name.trim(), 'name', DECLARED_NAME_MAX_LENGTH);
     const address = onlyFor(optional(input.address), kind, ADDRESS_KINDS, 'address');
     const activity = onlyFor(optional(input.activity), kind, ACTIVITY_KINDS, 'activity');
+    const activityCode = onlyFor(
+      optional(input.activityCode),
+      kind,
+      ACTIVITY_KINDS,
+      'activityCode',
+    );
+    if (activityCode !== null && !ACTIVITY_CODE_PATTERN.test(activityCode)) {
+      throw new Refused('malformed', 'activityCode');
+    }
+    const methodText = onlyFor(
+      optional(input.accountingMethod),
+      kind,
+      ACTIVITY_KINDS,
+      'accountingMethod',
+    );
+    if (methodText !== null && !isAccountingMethod(methodText)) {
+      throw new Refused('malformed', 'accountingMethod');
+    }
+    const accountingMethod: AccountingMethod | null = methodText;
+    const made1099Payments = input.made1099Payments ?? null;
+    const filed1099s = input.filed1099s ?? null;
+    // The input is typed boolean or null, but a surface's value is never trusted to be.
+    if (!isFlag(made1099Payments)) throw new Refused('malformed', 'made1099Payments');
+    if (!isFlag(filed1099s)) throw new Refused('malformed', 'filed1099s');
+    if ((made1099Payments !== null || filed1099s !== null) && !PAYMENTS_1099_KINDS.includes(kind)) {
+      throw new Refused('kind', made1099Payments !== null ? 'made1099Payments' : 'filed1099s');
+    }
+    const pairProblem = payments1099PairProblem(made1099Payments, filed1099s);
+    if (pairProblem !== null) throw new Refused('malformed', pairProblem);
+    const propertyTypeText = onlyFor(
+      optional(input.propertyType),
+      kind,
+      PROPERTY_TYPE_KINDS,
+      'propertyType',
+    );
+    if (propertyTypeText !== null && !isPropertyType(propertyTypeText)) {
+      throw new Refused('malformed', 'propertyType');
+    }
+    const propertyType: PropertyType | null = propertyTypeText;
     const ein = onlyFor(optional(input.ein), kind, EIN_KINDS, 'ein');
     const placedInService = optional(input.placedInService);
     if (placedInService !== null && !isValidDay(placedInService)) {
@@ -331,6 +448,24 @@ export function validateDeclaredEntity(
       placedInService,
       context.taxYear,
     );
+    const homeCostCents = homeCents(input.homeCostCents, kind, 'homeCostCents');
+    const homeLandValueCents = homeCents(input.homeLandValueCents, kind, 'homeLandValueCents');
+    if (
+      homeCostCents !== null &&
+      homeLandValueCents !== null &&
+      homeLandValueCents > homeCostCents
+    ) {
+      throw new Refused('range', 'homeLandValueCents');
+    }
+    const homeFirstUsedOn = onlyFor(
+      optional(input.homeFirstUsedOn),
+      kind,
+      HOME_BASIS_KINDS,
+      'homeFirstUsedOn',
+    );
+    if (homeFirstUsedOn !== null && !isValidDay(homeFirstUsedOn)) {
+      throw new Refused('date', 'homeFirstUsedOn');
+    }
     return {
       ok: true,
       value: {
@@ -342,11 +477,19 @@ export function validateDeclaredEntity(
         placedInService,
         activity:
           activity === null ? null : text(activity, 'activity', DECLARED_ACTIVITY_MAX_LENGTH),
+        activityCode,
+        accountingMethod,
+        made1099Payments,
+        filed1099s,
+        propertyType,
         ein,
         payers,
         aliases,
         listings,
         endedOn,
+        homeCostCents,
+        homeLandValueCents,
+        homeFirstUsedOn,
         purchase:
           costBasisCents === null || firstRentedOn === null
             ? null
@@ -421,4 +564,75 @@ export function listingDigits(listing: string): string[] {
  *  carries a listing id (issue #1388). */
 export function listingIdLongEnough(listing: string): boolean {
   return listingDigits(listing).some((run) => run.length >= LISTING_ID_MIN_DIGITS);
+}
+
+/** What a surface posts for an asset of the register: the day it was sold, what it sold for in
+ *  integer cents, and the share of its use that was for the business as a whole percent. An absent
+ *  field is the caller's to keep; null or blank clears it. */
+export interface AssetFactsInput {
+  readonly disposedOn?: string | null;
+  readonly proceedsCents?: number | null;
+  readonly businessUsePct?: number | null;
+}
+
+export type AssetFactField = keyof AssetFactsInput;
+
+export interface AssetFacts {
+  readonly disposedOn: string | null;
+  readonly proceedsCents: number | null;
+  readonly businessUsePct: number | null;
+}
+
+export type AssetFactsRefusal = 'malformed' | 'range' | 'date' | 'proceeds_without_date';
+
+export type AssetFactsValidation =
+  | { readonly ok: true; readonly value: AssetFacts }
+  | {
+      readonly ok: false;
+      readonly code: AssetFactsRefusal;
+      /** The input the refusal is about; never its value. */
+      readonly field: AssetFactField;
+    };
+
+/**
+ * The one validator for an asset's sale and business-use facts, judged over the whole merged row:
+ * a sale day is a real day not before the day the asset was placed in service and not after the
+ * tax year's end; proceeds are a
+ * non-negative safe integer and only make sense beside a sale day; the share is a whole percent
+ * from 1 to 100. A refusal names the field and never carries the value. Bookette computes nothing
+ * from them (invariant 5).
+ */
+export function validateAssetFacts(
+  input: AssetFactsInput,
+  placedInService: string,
+  taxYear: number,
+): AssetFactsValidation {
+  const refuse = (code: AssetFactsRefusal, field: AssetFactField): AssetFactsValidation => ({
+    ok: false,
+    code,
+    field,
+  });
+  const disposedOn = optional(input.disposedOn);
+  if (disposedOn !== null) {
+    if (!isValidDay(disposedOn)) return refuse('date', 'disposedOn');
+    // Held to the workspace's tax year as the end month is: not before the day it was placed in
+    // service, not after the year's end.
+    if (disposedOn < placedInService || Number(disposedOn.slice(0, 4)) > taxYear) {
+      return refuse('range', 'disposedOn');
+    }
+  }
+  const proceedsCents = input.proceedsCents ?? null;
+  if (proceedsCents !== null) {
+    if (!Number.isInteger(proceedsCents)) return refuse('malformed', 'proceedsCents');
+    if (proceedsCents < 0 || !Number.isSafeInteger(proceedsCents)) {
+      return refuse('range', 'proceedsCents');
+    }
+    if (disposedOn === null) return refuse('proceeds_without_date', 'proceedsCents');
+  }
+  const businessUsePct = input.businessUsePct ?? null;
+  if (businessUsePct !== null) {
+    if (!Number.isInteger(businessUsePct)) return refuse('malformed', 'businessUsePct');
+    if (businessUsePct < 1 || businessUsePct > 100) return refuse('range', 'businessUsePct');
+  }
+  return { ok: true, value: { disposedOn, proceedsCents, businessUsePct } };
 }

@@ -1,6 +1,6 @@
 // The profile facts a person records (plan row 15.13, issue #733): a rental's fair rental days and
 // personal-use days, a short-term rental's stay count and services note, a business's home-office
-// areas and the miles a place drove a vehicle. Three things live here, all pure: the one validator the web action
+// areas, the miles a place drove a vehicle and a share of business use on equipment the books found. Three things live here, all pure: the one validator the web action
 // and the chat chip share, the overlay that lays the person's live `profile_fact:` answers onto a
 // profile (the run bundle, Abacus and the importer all call it, so the register, the sandbox's
 // books and the import's rebuild carry the same figure), and the mileage file's band list for the
@@ -8,12 +8,36 @@
 
 import { personTextProblem } from './person-text';
 
-import { PROFILE_FACT_KEY_PREFIX, parseEffect } from './effects';
-import type { ProfileFactField, ProfileFactValue } from './effects';
+import {
+  EQUIPMENT_DESCRIPTION_MAX,
+  EQUIPMENT_SHARES_MAX,
+  INVENTORY_CENTS_MAX,
+  PROFILE_FACT_KEY_PREFIX,
+  VEHICLE_COUNT_MAX,
+  isCalendarDay,
+  parseEffect,
+} from './effects';
+import type { EquipmentShare, ProfileFactField, ProfileFactValue } from './effects';
 import { optionEffectOf } from './code-applied';
 
-export { PROFILE_FACT_FIELDS, PROFILE_FACT_KEY_PREFIX } from './effects';
-export type { ProfileFactEffect, ProfileFactField, ProfileFactValue } from './effects';
+export {
+  EQUIPMENT_DESCRIPTION_MAX,
+  EQUIPMENT_SHARES_MAX,
+  INVENTORY_CENTS_MAX,
+  INVENTORY_FIELDS,
+  PROFILE_FACT_FIELDS,
+  PROFILE_FACT_KEY_PREFIX,
+  VEHICLE_COUNT_FIELDS,
+  VEHICLE_COUNT_MAX,
+} from './effects';
+export type {
+  EquipmentShare,
+  InventoryField,
+  ProfileFactEffect,
+  ProfileFactField,
+  ProfileFactValue,
+  VehicleCountField,
+} from './effects';
 
 type Json = Record<string, unknown>;
 
@@ -25,7 +49,18 @@ export const PROFILE_FACT_MILES_MAX = 1_000_000;
 export const PROFILE_FACT_NOTE_MAX_LENGTH = 500;
 
 export type ProfileFactRefusal =
-  'malformed' | 'too_long' | 'too_large' | 'identifier' | 'policy' | 'url' | 'order' | 'band';
+  | 'malformed'
+  | 'too_long'
+  | 'too_large'
+  | 'identifier'
+  | 'policy'
+  | 'url'
+  | 'order'
+  | 'band'
+  /** An equipment list names one (description, first-use day) pair twice. */
+  | 'duplicate'
+  /** An equipment list holds more shares than `EQUIPMENT_SHARES_MAX`. */
+  | 'too_many';
 
 export type ProfileFactValidation =
   | { readonly ok: true; readonly value: ProfileFactValue }
@@ -43,6 +78,41 @@ export interface ProfileFactContext {
 }
 
 const fail = (code: ProfileFactRefusal): ProfileFactValidation => ({ ok: false, code });
+
+/** The posted input names of an equipment list's `index`th share: its description, day and percent. */
+export const equipmentShareInputs = (
+  index: number,
+): { readonly asset: string; readonly day: string; readonly pct: string } => ({
+  asset: `asset_${String(index)}`,
+  day: `placed_in_service_${String(index)}`,
+  pct: `pct_${String(index)}`,
+});
+
+// An entity's whole equipment list, read from `asset_<n>`, `placed_in_service_<n>` and `pct_<n>`
+// for n from 0 until `asset_<n>` is absent. The description is the stored row's, compared exactly,
+// so it is never trimmed; it still takes the person-text gate, which the checker's scans only
+// refuse more than.
+function validateEquipmentShares(raw: Readonly<Record<string, string>>): ProfileFactValidation {
+  const shares: EquipmentShare[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; raw[equipmentShareInputs(index).asset] !== undefined; index += 1) {
+    if (index >= EQUIPMENT_SHARES_MAX) return fail('too_many');
+    const names = equipmentShareInputs(index);
+    const asset = raw[names.asset] ?? '';
+    const day = (raw[names.day] ?? '').trim();
+    const problem = personTextProblem(asset, EQUIPMENT_DESCRIPTION_MAX);
+    if (problem !== null) return fail(problem);
+    if (asset !== asset.trim() || !isCalendarDay(day)) return fail('malformed');
+    const pct = integerUpTo((raw[names.pct] ?? '').trim(), 100);
+    if (typeof pct !== 'number') return pct;
+    if (pct < 1) return fail('malformed');
+    const pair = JSON.stringify([asset, day]);
+    if (seen.has(pair)) return fail('duplicate');
+    seen.add(pair);
+    shares.push({ asset, placed_in_service: day, pct });
+  }
+  return { ok: true, value: { field: 'equipment_business_use', shares } };
+}
 
 function integerUpTo(text: string, max: number): ProfileFactValidation | number {
   if (!/^\d+$/.test(text)) return fail('malformed');
@@ -80,6 +150,21 @@ export function validateProfileFact(
       const value = integerUpTo((raw[field] ?? '').trim(), PROFILE_FACT_DAYS_MAX);
       return typeof value === 'number' ? { ok: true, value: { field, value } } : value;
     }
+    case 'total_miles':
+    case 'commuting_miles':
+    case 'personal_miles': {
+      const value = integerUpTo((raw[field] ?? '').trim(), VEHICLE_COUNT_MAX);
+      return typeof value === 'number' ? { ok: true, value: { field, value } } : value;
+    }
+    case 'opening_inventory':
+    case 'closing_inventory': {
+      const match = /^(\d{1,11})(?:\.(\d{1,2}))?$/.exec((raw[field] ?? '').trim());
+      if (match === null) return fail('malformed');
+      const cents = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0') || '0');
+      return cents > INVENTORY_CENTS_MAX
+        ? fail('too_large')
+        : { ok: true, value: { field, cents } };
+    }
     case 'services_note': {
       const note = (raw[field] ?? '').trim();
       // The declared entity's text fields share this gate (person-text.ts), so the two cannot
@@ -89,6 +174,8 @@ export function validateProfileFact(
       if (problem !== null) return fail(problem);
       return { ok: true, value: { field, value: note } };
     }
+    case 'equipment_business_use':
+      return validateEquipmentShares(raw);
     case 'home_office': {
       const office = area((raw['office_sq_ft'] ?? '').trim());
       const home = area((raw['home_sq_ft'] ?? '').trim());
@@ -142,6 +229,31 @@ export function mileageBandsOf(
 const isJson = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Whether a resolved asset is equipment by the rules data (`foundEquipmentTestOf` in
+ *  scripts/capital_costs.ts): this module reads no file, so its callers pass the test in. */
+export type FoundEquipmentTest = (asset: Readonly<Record<string, unknown>>) => boolean;
+
+/**
+ * The share an entity's recorded equipment list gives one resolved asset, or undefined: the share
+ * whose description and first-use day both equal the asset's, on an asset `isEquipment` passes,
+ * so never real property or an improvement, a no-kind asset of a real-property class included.
+ * Identity is the pair and not the cost, since the stored report row the person picked from has
+ * no basis column and a share is about use, so two found assets with the same description and day
+ * both take the share.
+ */
+export function recordedEquipmentShareOf(
+  asset: Readonly<Record<string, unknown>>,
+  shares: readonly EquipmentShare[],
+  isEquipment: FoundEquipmentTest,
+): number | undefined {
+  if (!isEquipment(asset)) return undefined;
+  return shares.find(
+    (share) =>
+      share.asset === asset['description'] &&
+      share.placed_in_service === asset['placed_in_service'],
+  )?.pct;
+}
+
 /**
  * The person's live `profile_fact:` answers laid onto a profile: a copy, never the input. An
  * answer counts when its key is exactly `profile_fact:<target>:<field>` for the effect its chosen
@@ -150,12 +262,15 @@ const isJson = (value: unknown): value is Json =>
  * register's own write: a field the answers do not name stays as staged. A miles fact targets a
  * vehicle's use (`use_<id>`, decision record 0189) and keeps the bands that match one of
  * `mileageBands` exactly (so a later rules change cannot make the build fail on an unknown band);
- * the use's `business_miles` becomes their sum, the column contract.
+ * the use's `business_miles` becomes their sum, the column contract. An equipment list lays each
+ * share on the entity's assets `recordedEquipmentShareOf` names, over any share already there;
+ * without `isEquipment` (a caller whose profile holds no found asset) it lays none.
  */
 export function applyProfileFacts(
   profile: Json,
   answers: ReadonlyMap<string, object>,
   mileageBands: readonly MileageBand[],
+  isEquipment: FoundEquipmentTest = () => false,
 ): Json {
   const result: Json = { ...profile };
   const copyList = (name: string): Json[] | null => {
@@ -169,7 +284,8 @@ export function applyProfileFacts(
   };
   const entities = copyList('entities');
   const uses: Json[] = [];
-  for (const vehicle of copyList('vehicles') ?? []) {
+  const vehicles = copyList('vehicles');
+  for (const vehicle of vehicles ?? []) {
     if (!isJson(vehicle) || !Array.isArray(vehicle['uses'])) continue;
     const copy = (vehicle['uses'] as unknown[]).map((use) => (isJson(use) ? { ...use } : use));
     vehicle['uses'] = copy;
@@ -182,7 +298,7 @@ export function applyProfileFacts(
     if (effect === null || effect.kind !== 'profile_fact') continue;
     const { target, fact } = effect;
     if (key !== `${PROFILE_FACT_KEY_PREFIX}${target}:${fact.field}`) continue;
-    const list = fact.field === 'miles' ? uses : entities;
+    const list = target.startsWith('veh_') ? vehicles : fact.field === 'miles' ? uses : entities;
     const entry = list?.find((candidate) => isJson(candidate) && candidate['key'] === target);
     if (entry === undefined) continue;
     switch (fact.field) {
@@ -192,8 +308,42 @@ export function applyProfileFacts(
       case 'services_note':
         entry[fact.field] = fact.value;
         break;
+      case 'total_miles':
+      case 'commuting_miles':
+      case 'personal_miles':
+        // A cleared count is an explicit null, which the importer writes as not stated, except
+        // over counts a mileage log gives (`counts_documents`): a cleared count is no typed one,
+        // so the logs' stand (`typedMilesOf`). A typed count is the person's, so the counts no
+        // longer name the log they were read from.
+        if (fact.value === null) {
+          if (entry['counts_documents'] === undefined) entry[fact.field] = null;
+          break;
+        }
+        // Once any count is typed the logs give none: the counts they gave go with their link.
+        if (entry['counts_documents'] !== undefined) {
+          Object.assign(entry, { total_miles: null, commuting_miles: null, personal_miles: null });
+        }
+        entry[fact.field] = String(fact.value);
+        delete entry['counts_documents'];
+        break;
+      case 'opening_inventory':
+        entry['opening_inventory_cents'] = fact.cents;
+        break;
+      case 'closing_inventory':
+        entry['closing_inventory_cents'] = fact.cents;
+        break;
       case 'home_office':
         entry['home_office'] = { office_sq_ft: fact.office_sq_ft, home_sq_ft: fact.home_sq_ft };
+        break;
+      case 'equipment_business_use':
+        if (Array.isArray(entry['assets'])) {
+          entry['assets'] = (entry['assets'] as unknown[]).map((asset) => {
+            const pct = isJson(asset)
+              ? recordedEquipmentShareOf(asset, fact.shares, isEquipment)
+              : undefined;
+            return pct === undefined ? asset : { ...(asset as Json), business_use_pct: pct };
+          });
+        }
         break;
       case 'miles': {
         const kept = fact.bands.filter((band) =>
@@ -202,6 +352,8 @@ export function applyProfileFacts(
         if (kept.length === 0) break;
         entry['miles'] = kept.map((band) => ({ ...band }));
         entry['business_miles'] = String(kept.reduce((sum, band) => sum + band.miles, 0));
+        // Typed miles are the person's figure; a log beside them is support, not their source.
+        delete entry['documents'];
         break;
       }
     }

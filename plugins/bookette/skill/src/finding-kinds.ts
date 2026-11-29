@@ -1,5 +1,5 @@
 // The one finding-kind vocabulary (issue #613): SKILL.md's step-7 list, check_outputs' schema
-// gate, the importer's writes and the Postgres enum all read these fourteen words from here. Pure
+// gate, the importer's writes and the Postgres enum all read these fifteen words from here. Pure
 // code with no imports, so it resolves inside the runner image at /skill/bookette-books like the
 // rest of the package; the worker imports it from the package root.
 //
@@ -25,11 +25,12 @@ export const FINDING_KINDS = [
   'entity_unestablished',
   'note',
   'trip_purpose_not_stated',
+  'vehicle_split',
 ] as const;
 
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
-/** The word itself when it is one of the fourteen finding kinds, and null otherwise. */
+/** The word itself when it is one of the fifteen finding kinds, and null otherwise. */
 export function findingKindOf(value: unknown): FindingKind | null {
   return typeof value === 'string' && (FINDING_KINDS as readonly string[]).includes(value)
     ? (value as FindingKind)
@@ -38,7 +39,7 @@ export function findingKindOf(value: unknown): FindingKind | null {
 
 // The stored label is the word uppercased — the enum's labels are exactly that, so the map is
 // derived rather than hand-written and a transpose has nothing to transpose. Keyed by the
-// fourteen words only: an unrecognized word has no label, and a fifteenth word does not compile
+// fifteen words only: an unrecognized word has no label, and a sixteenth word does not compile
 // into this table.
 export const FINDING_KIND_LABELS: Record<FindingKind, Uppercase<FindingKind>> = Object.fromEntries(
   FINDING_KINDS.map((kind) => [kind, kind.toUpperCase()]),

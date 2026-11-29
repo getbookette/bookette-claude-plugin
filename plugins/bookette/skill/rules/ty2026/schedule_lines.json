@@ -21,6 +21,8 @@
   },
   "C": {
     "1": "Gross receipts or sales",
+    "2": "Returns and allowances",
+    "6": "Other income",
     "8": "Advertising",
     "9": "Car and truck expenses",
     "10": "Commissions and fees",
@@ -41,11 +43,63 @@
     "24b": "Meals",
     "25": "Utilities",
     "26": "Wages",
-    "27b": "Other expenses"
+    "27b": "Other expenses",
+    "36": "Cost of goods: purchases less items withdrawn for personal use",
+    "37": "Cost of goods: cost of labor",
+    "38": "Cost of goods: materials and supplies",
+    "39": "Cost of goods: other costs"
   },
-  "income_lines": { "E": ["3", "4"], "C": ["1"] },
+  "income_lines": { "E": ["3", "4"], "C": ["1", "6"] },
+  "income_reductions": { "E": [], "C": ["2"] },
+  "cost_of_goods": {
+    "C": {
+      "lines": ["36", "37", "38", "39"],
+      "computed_line": "4"
+    }
+  },
   "treatment_ties": {
     "C": { "13": "improvement or repair", "24b": "meal methods" },
     "E": { "18": "improvement or repair" }
+  },
+  "line_notes": {
+    "C": {
+      "8": "Reaching customers: ads, listings, sponsored placements, printed promotional material, a website's hosting and domain.",
+      "9": "Running a vehicle: fuel, oil, repairs, insurance, license plates, and parking fees and tolls. Not here: the vehicle's loan interest (16b), its rent or lease payments (20a), its personal property tax (23).",
+      "10": "Commissions and fees paid to others on the business's sales: a platform's or marketplace's commission or service fee, a referral fee, payment-processing fees.",
+      "11": "Payments for services to people who are not employees, such as independent contractors. Not here: legal and professional fees (17), repair work (21), employees' wages (26), labor in cost of goods (37).",
+      "15": "Premiums for business insurance. Not here: a vehicle's insurance (9).",
+      "16a": "Interest on a mortgage on real property the business uses, paid to a bank or other financial institution that issued a Form 1098.",
+      "16b": "Interest on a loan taken to buy a vehicle the business uses.",
+      "16c": "Any other business interest, including mortgage interest with no Form 1098.",
+      "17": "Fees of accountants and attorneys for the business, including tax advice and preparing its tax forms.",
+      "18": "Office supplies, postage and shipping, and the small running costs of an office: paper, ink, desk items.",
+      "20a": "Renting or leasing vehicles, machinery or equipment.",
+      "20b": "Renting or leasing other property, such as office space.",
+      "21": "Incidental repairs and maintenance of the business's property. Not here: a vehicle's repairs (9).",
+      "22": "Supplies used up in doing the work itself (what the trade consumes). Not here: office supplies and postage (18); goods for resale and materials that go into what is sold (36 to 39).",
+      "23": "Sales tax imposed on the business as seller, real estate and personal property taxes on business assets (a vehicle's included), business licenses and regulatory fees, employer payroll taxes. Not here: sales tax paid on a purchase, which stays part of that purchase's cost.",
+      "24a": "Lodging and transportation on overnight travel away from home for the business: fares, rides, a rental car, and parking at the airport or the hotel on that trip. Not here: meals (24b); parking and tolls on local driving (9).",
+      "24b": "Business meals, including meals while traveling.",
+      "25": "Utilities for the business, including telephone and internet service.",
+      "26": "Salaries and wages paid to employees. Not here: payments to contractors (11).",
+      "27b": "Ordinary business expenses no other line names: software and subscription services, memberships and dues, bank fees, training."
+    },
+    "E": {
+      "5": "Advertising the rental: listing fees, ads, signs, photographs for a listing.",
+      "6": "Running a vehicle for the rental (fuel, oil, repairs, insurance, tires, license plates), parking fees and tolls, and travel for the rental with its meals. Not here: the vehicle's loan interest (13a), its rent or lease payments (19), its personal property tax (16).",
+      "7": "Recurring upkeep that keeps the property clean and running with nothing broken: cleaning between tenants or guests, lawn care, snow removal, pest control, trash hauling.",
+      "8": "Commissions paid to an agent or a platform for finding a tenant or taking a booking.",
+      "9": "Insurance premiums on the rental property.",
+      "10": "Legal and other professional fees for the rental, including tax advice and preparing its tax forms.",
+      "11": "Fees a property manager charges to run the rental.",
+      "12": "Interest on the rental property's mortgage paid to a bank or other financial institution.",
+      "13a": "Interest on a loan taken to buy a vehicle used for the rental.",
+      "13b": "Other interest for the rental: mortgage interest paid to someone who is not a financial institution or issued no Form 1098, and card interest on purchases to maintain or repair the property.",
+      "14": "Paying someone to fix something broken or worn so the property works as before; the instructions' examples are fixing a broken lock and painting a room. Not here: recurring upkeep with nothing broken (7); parts and materials bought from a store (15).",
+      "15": "Items bought for the property from a store: cleaning products, light bulbs, batteries, linens and guest supplies, small hardware, and parts or materials for a repair.",
+      "16": "Taxes on the rental property, occupancy or lodging tax the host remits, and a vehicle's personal property tax for its rental use.",
+      "17": "Utilities for the rental, including telephone calls for it.",
+      "19": "Ordinary expenses of the rental that lines 5 through 18 do not name: association dues, a vehicle's rent or lease payments, bank fees, software and subscriptions for the rental."
+    }
   }
 }

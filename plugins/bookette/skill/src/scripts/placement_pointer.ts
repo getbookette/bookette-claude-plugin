@@ -1,23 +1,15 @@
 /**
  * The placement pointer gate of step 8 (issues #1591 and #1628, reference/steps/4-ask.md's No
- * pointer, no placement bullet). A placement question (a placement key or the `placement` fact,
- * no option carrying a trip or registering a place) is for lines a pointer ties to a staged
- * place, and a `recommended` or `placed` option is for lines a pointer ties to its own place.
- *
- * Code finds the pointers staged facts give: another line of the document booked on a place
- * that no placement question cites; the reading's `hint_entity`; a printed address of the
- * reading whose `usps_standard` matches the place's in out/places.json; a digest row of the
- * document or vendor, for any place on its schedule but never for `placed`; a line of this run
- * on a place whose vendor contains the line's; an earlier answer that placed lines there and
- * whose prompt names the vendor; and the only staged business, for a Schedule C line that no
- * rental's note names. Every other pointer is a quote the agent writes on the option,
- * `{document|note|answer, quote}`, found verbatim in the source it names (never the ledger
- * line's own description). An address quote (one carrying a printed address's house number or
- * line) ties by standard form alone; any other quote ties by a word of four letters or more that
- * the place alone of the staged places carries, and, unless it is the line's own
- * document, by a word shared with the vendor (a place's own note needs only the vendor's word,
- * an answer that and its choice placing lines there). A `placed` option is refused when any
- * pointer of its lines names another place.
+ * pointer, no placement bullet): a placement question is for lines a pointer ties to a staged
+ * place, and a `recommended` or `placed` option for lines a pointer ties to its own place. Code
+ * finds the staged facts that point: another line's place, the reading's `hint_entity`, a matching
+ * printed address, a digest row (for any place on its schedule, but never for `placed`), a line's
+ * vendor, an earlier answer, or the only staged business. Every other pointer is a quote the agent
+ * writes on the option, `{document|note|answer, quote}`, found verbatim in the source it names
+ * (never the ledger line's own description): an address quote ties by standard form; any other by
+ * a word the place alone carries and, outside the line's own document, a vendor word (a note or
+ * answer by the vendor's word). A `placed` option is refused when any pointer of its lines names
+ * another place.
  *
  * out/places.json (place-addresses.ts) carries each staged place's standard address as the agent
  * reads it. Messages name codes, indices and counts, never a key, line, vendor, document, quote
@@ -27,6 +19,7 @@ import { basename, join } from 'node:path';
 
 import { TRIP_TRAVEL_LINES } from '../code-applied';
 import { type Json, loadJson, record, str } from '../json-values';
+import { anchorKeyOf, titleKeyOf } from '../listing-titles';
 import { keyWords, PLACEMENT_QUESTION_KEY_PATTERN } from '../question-keys';
 import {
   addressFold,
@@ -48,6 +41,12 @@ const QUOTE_MAX_LENGTH = 300;
 const PLACEMENT_KEY = new RegExp(PLACEMENT_QUESTION_KEY_PATTERN);
 /** A digest row carries its schedule and no place, so it points to `*E` or `*C`. */
 const ON_SCHEDULE = '*';
+/** The prefix of a place a quote ties a line to only by a one-word listing title the place
+ *  carries (decision record 0191): enough to ask, never to recommend or place there. */
+const ASK_ONLY = '?';
+/** Whether a listing is a one-word title, which names no place by itself (decision record 0191). */
+const oneWordTitle = (listing: string): boolean =>
+  titleKeyOf(listing) !== null && anchorKeyOf(listing) === null;
 
 function records(value: unknown): Json[] {
   if (!Array.isArray(value)) return [];
@@ -101,7 +100,6 @@ function travelLine(item: Json): boolean {
   return tables.some((lines) => (lines ?? []).includes(line));
 }
 
-/** The place a `ledger`/`entity` or `entity_register` effect books lines on, else null. */
 function placeOf(effect: Json | null): string | null {
   if (effect?.['kind'] === 'entity_register') return str(effect['entityKey']);
   if (effect?.['kind'] !== 'ledger' || effect['field'] !== 'entity') return null;
@@ -125,7 +123,6 @@ interface Pointer {
   readonly quote: string;
 }
 
-/** A pointer the agent wrote, its source's kind and name; null when it is not one. */
 function pointerOf(value: unknown): Pointer | null {
   const pointer = record(value);
   if (pointer === null || Object.keys(pointer).length !== 2) return null;
@@ -163,19 +160,48 @@ export function unpointedPlacementProblems(workspace: string): Problem[] {
   );
   const ownWords = entities.map((entity) => {
     const key = str(entity['key']);
-    const named = [entity['name'], entity['aliases'], entity['listings']].flatMap((v) => texts(v));
+    const listings = texts(entity['listings']);
+    const named = [
+      ...texts(entity['name']),
+      ...texts(entity['aliases']),
+      ...listings.filter((listing) => !oneWordTitle(listing)),
+    ];
     const standard = places.get(key ?? '')?.usps_standard ?? '';
     return [key, new Set([...named, standard].flatMap((text) => [...anchorWords(text)]))] as const;
   });
+  // The words of a place's one-word listing titles, which tie a line to it only to be asked.
+  const titleOnlyWords = new Map(
+    entities.map((entity) => [
+      str(entity['key']),
+      new Set(
+        texts(entity['listings'])
+          .filter(oneWordTitle)
+          .flatMap((listing) => [...anchorWords(listing)]),
+      ),
+    ]),
+  );
   // A word two places carry, a platform's "vrbo" or a shared "rental", anchors neither.
   const placesCarrying = new Map<string, number>();
-  for (const [, words] of ownWords) {
-    for (const word of words) placesCarrying.set(word, (placesCarrying.get(word) ?? 0) + 1);
+  for (const [key, words] of ownWords) {
+    // Each place counts a word once, whether its name or its one-word title carries it.
+    for (const word of new Set([...words, ...(titleOnlyWords.get(key) ?? [])])) {
+      placesCarrying.set(word, (placesCarrying.get(word) ?? 0) + 1);
+    }
   }
   const placeWords = new Map(
     ownWords.map(([key, words]) => [
       key,
       new Set([...words].filter((word) => placesCarrying.get(word) === 1)),
+    ]),
+  );
+  const askWords = new Map(
+    ownWords.map(([key, words]) => [
+      key,
+      new Set(
+        [...words, ...(titleOnlyWords.get(key) ?? [])].filter(
+          (word) => placesCarrying.get(word) === 1,
+        ),
+      ),
     ]),
   );
   const notes = record(loadJson(join(workspace, 'notes.json')));
@@ -255,6 +281,7 @@ export function unpointedPlacementProblems(workspace: string): Problem[] {
   const exempt = (item: Json): boolean =>
     str(item['source_file']) === null ||
     item['kind'] === 'income' ||
+    item['kind'] === 'income_reduction' ||
     item['meal'] === true ||
     travelLine(item) ||
     item['status'] !== 'confirmed' ||
@@ -290,15 +317,19 @@ export function unpointedPlacementProblems(workspace: string): Problem[] {
     return pointed;
   };
 
-  /** Whether a verbatim quote of `pointer` ties `item` to `place`. */
-  const quoteTies = (pointer: Pointer, item: Json, place: string): boolean => {
+  const quoteTies = (
+    pointer: Pointer,
+    item: Json,
+    place: string,
+    words: ReadonlyMap<string | null, ReadonlySet<string>> = placeWords,
+  ): boolean => {
     const vendor = str(item['vendor']) ?? '';
     const vendorWords = anchorWords(vendor);
     const vendorTie =
       vendorWords.size > 0
         ? sharesWord(pointer.quote, vendorWords)
         : vendor !== '' && verbatimFold(pointer.quote).includes(verbatimFold(vendor));
-    const placeTie = sharesWord(pointer.quote, placeWords.get(place) ?? new Set());
+    const placeTie = sharesWord(pointer.quote, words.get(place) ?? new Set());
     if (pointer.kind === 'answer')
       return vendorTie && chosenPlace(record(answers[pointer.source])) === place;
     if (pointer.kind === 'note') return vendorTie && (pointer.source !== 'year' || placeTie);
@@ -321,7 +352,6 @@ export function unpointedPlacementProblems(workspace: string): Problem[] {
     return tie && (stem(pointer.source) === stem(str(item['source_file']) ?? '') || vendorTie);
   };
 
-  /** The strings a pointer may quote, or null when it names no source an option may quote. */
   const quoteSources = (pointer: Pointer, place: string | null): string[] | null => {
     if (pointer.kind === 'document') {
       const printed = printedOf(pointer.source);
@@ -337,7 +367,6 @@ export function unpointedPlacementProblems(workspace: string): Problem[] {
       : null;
   };
 
-  /** The quote pointers of a question's options, checked against their sources. */
   const quotedOptions = (question: Json) =>
     records(question['options']).flatMap((option, optionIndex) => {
       if (option['pointer'] === undefined) return [];
@@ -375,6 +404,7 @@ export function unpointedPlacementProblems(workspace: string): Problem[] {
       const pointed = codePointers(item);
       for (const { pointer, place } of quoted) {
         if (quoteTies(pointer, item, place)) pointed.add(place);
+        else if (quoteTies(pointer, item, place, askWords)) pointed.add(`${ASK_ONLY}${place}`);
       }
       const vendor = keyWords(str(item['vendor']) ?? '');
       const rentalNamesVendor = entities.some(
@@ -406,7 +436,11 @@ export function unpointedPlacementProblems(workspace: string): Problem[] {
         !pointed.has(place) && (placed || !pointed.has(onSchedule));
       // A placement is placed only where the documents point to that place alone.
       const elsewhere = (pointed: ReadonlySet<string>): boolean =>
-        placed && [...pointed].some((other) => other !== place && !other.startsWith(ON_SCHEDULE));
+        placed &&
+        [...pointed].some(
+          (other) =>
+            other !== place && other !== `${ASK_ONLY}${place}` && !other.startsWith(ON_SCHEDULE),
+        );
       return pointers.some(
         (pointed) => pointed !== null && (missing(pointed) || elsewhere(pointed)),
       );

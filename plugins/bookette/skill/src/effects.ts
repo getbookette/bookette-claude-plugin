@@ -1,28 +1,18 @@
 // The typed-effect contract of the S.6 design ("Typed effects, one writer, derived pending"):
 // an option's effect is a typed payload in one of ten kinds — ledger, entity_register,
-// asset_register, trip_register (the registers of decision record 0026), reading_correction (the
-// person's correction of a reading, issue #685), line_correction (the person's correction of one
-// booked line, issue #731), profile_fact (the person's recorded day count, services note,
-// home-office areas or vehicle miles, issue #733), entity_fold (the person's word that one place
-// is another, issue #1388), attach_receipt (the person's word that an uploaded document is a
-// trip's or a line's receipt, issue #1402), or none — and this
-// file is the contract tasks 11.5 and 15.1 render. The renderer here turns a payload into the
-// wording a person sees, as a pure function of the payload alone, never model text; the
+// asset_register, trip_register (decision record 0026), reading_correction (#685),
+// line_correction (#731), profile_fact (#733), entity_fold (#1388), attach_receipt (#1402), or
+// none — and this file is the contract tasks 11.5 and 15.1 render. The renderer turns a payload
+// into the wording a person sees, a pure function of the payload and never model text; the
 // comparator in src/compare.ts reads the same payloads against an imported ledger.
 //
-// Two rules shape every payload:
-//   - a pending display never names a run-minted identifier. Trip keys ("taipei_austin_apr")
-//     and ledger ids exist only after a run imports, so no payload carries one and the renderer
-//     cannot emit one. Entity keys are the exception by design: they are catalog-owned keys of
-//     the versioned catalog (the fixture catalog derives them from the synthetic workspace
-//     generator, production's from task 11.5), stable across runs rather than minted by one.
-//     The trip register's edit provenance (`tripKey`, `entityKey`) is a second: staging-minted
-//     ids an answer applies against, which the renderer never renders.
-//   - `amount` is never a field of a register effect. Derived figures — depreciation from
-//     basis, land and date — are Abacus's at run time; the payload promises inputs (basis,
-//     land value, in-service date), not results.
-//
-// Money is integer cents everywhere (AGENTS.md).
+// Two rules shape every payload: no payload carries a run-minted identifier (trip keys and ledger
+// ids exist only after a run imports), so the renderer cannot emit one; entity keys are
+// catalog-owned keys of the versioned catalog, stable across runs rather than minted by one, and
+// the trip register's staging-minted `tripKey`/`entityKey` are carried but never rendered. And no
+// register effect carries `amount`: it promises inputs (basis, land value, in-service date), never
+// derived results, which Abacus computes at run time. Money is integer cents everywhere
+// (AGENTS.md).
 
 export type EffectKind =
   | 'ledger'
@@ -269,7 +259,6 @@ export interface LineCorrectionEffect {
   readonly amount?: ReadingCorrectionValue;
   /** ISO calendar dates on both sides. */
   readonly date?: ReadingCorrectionValue;
-  /** `from` a string or null; `to` the person's vendor. */
   readonly vendor?: ReadingCorrectionValue;
 }
 
@@ -280,8 +269,33 @@ export const PROFILE_FACT_FIELDS = [
   'services_note',
   'home_office',
   'miles',
+  'total_miles',
+  'commuting_miles',
+  'personal_miles',
+  'opening_inventory',
+  'closing_inventory',
+  'equipment_business_use',
 ] as const;
+/** Issue #1951: the Schedule C business's two year figures, in cents. */
+export const INVENTORY_FIELDS = ['opening_inventory', 'closing_inventory'] as const;
+export type InventoryField = (typeof INVENTORY_FIELDS)[number];
+/** The most cents an inventory figure may be: ten billion dollars, far inside a safe integer. */
+export const INVENTORY_CENTS_MAX = 1_000_000_000_000;
+/** A car's own year counts (decision record 0189). */
+export const VEHICLE_COUNT_FIELDS = ['total_miles', 'commuting_miles', 'personal_miles'] as const;
+export type VehicleCountField = (typeof VEHICLE_COUNT_FIELDS)[number];
+export const VEHICLE_COUNT_MAX = 10_000_000;
 export type ProfileFactField = (typeof PROFILE_FACT_FIELDS)[number];
+
+/** One business-use share on equipment the books agent found (issue #1950): the asset as the
+ *  latest imported report names it, by description and first-use day, never by cost. */
+export interface EquipmentShare {
+  readonly asset: string;
+  readonly placed_in_service: string;
+  readonly pct: number;
+}
+export const EQUIPMENT_SHARES_MAX = 100;
+export const EQUIPMENT_DESCRIPTION_MAX = 200;
 
 /** The person's recorded value, in the canonical shape `validateProfileFact` produces: integers, two-decimal area strings, one integer of miles per band of the year. */
 export type ProfileFactValue =
@@ -290,6 +304,11 @@ export type ProfileFactValue =
       readonly value: number;
     }
   | { readonly field: 'services_note'; readonly value: string }
+  /** Null clears a stated count back to not stated (issue #1942). */
+  | { readonly field: VehicleCountField; readonly value: number | null }
+  | { readonly field: InventoryField; readonly cents: number }
+  /** An entity's whole list; empty is none recorded. */
+  | { readonly field: 'equipment_business_use'; readonly shares: readonly EquipmentShare[] }
   | { readonly field: 'home_office'; readonly office_sq_ft: string; readonly home_sq_ft: string }
   | {
       readonly field: 'miles';
@@ -303,7 +322,7 @@ export type ProfileFactValue =
 /** A profile fact the person recorded (plan row 15.13): the web mints it under `profile_fact:<target>:<field>`; code overlays it onto the profile, and a run never carries it. */
 export interface ProfileFactEffect {
   readonly kind: 'profile_fact';
-  /** `ent_<id>` for an entity fact, `use_<id>` (a place's use of a vehicle) for miles; staging-minted, never rendered. */
+  /** `ent_<id>` for an entity fact, `use_<id>` (a place's use of a vehicle) for its miles, `veh_<id>` for a car's own counts; staging-minted, never rendered. */
   readonly target: string;
   /** The entity's name or the vehicle's description at the time of the write: wording only, stored text re-gated at display. */
   readonly name: string;
@@ -431,7 +450,8 @@ function totalOk(value: string): boolean {
     value.indexOf('.') - (value.startsWith('-') ? 1 : 0) <= CORRECTION_TOTAL_MAX_INTEGER_DIGITS
   );
 }
-function isCalendarDay(value: string): boolean {
+/** Whether a string is a real calendar day, `YYYY-MM-DD`. */
+export function isCalendarDay(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (match === null) return false;
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
@@ -569,6 +589,33 @@ function hasControlCharacter(value: string): boolean {
   return false;
 }
 
+const EQUIPMENT_SHARE_KEYS: ReadonlySet<string> = new Set(['asset', 'placed_in_service', 'pct']);
+
+// An entity's list of equipment shares: bounded, each a description, a real calendar day and a
+// whole percent, and no (description, day) pair twice, since the overlay keys a share by the pair.
+function parseEquipmentShares(raw: unknown): EquipmentShare[] | null {
+  if (!Array.isArray(raw) || raw.length > EQUIPMENT_SHARES_MAX) return null;
+  const shares: EquipmentShare[] = [];
+  const seen = new Set<string>();
+  for (const share of raw as unknown[]) {
+    if (!isRecord(share) || Object.keys(share).some((key) => !EQUIPMENT_SHARE_KEYS.has(key))) {
+      return null;
+    }
+    const { asset, placed_in_service: placed, pct } = share;
+    if (typeof asset !== 'string' || asset.trim() === '' || hasControlCharacter(asset)) {
+      return null;
+    }
+    if (asset.length > EQUIPMENT_DESCRIPTION_MAX) return null;
+    if (typeof placed !== 'string' || !isCalendarDay(placed)) return null;
+    if (typeof pct !== 'number' || !Number.isInteger(pct) || pct < 1 || pct > 100) return null;
+    const pair = JSON.stringify([asset, placed]);
+    if (seen.has(pair)) return null;
+    seen.add(pair);
+    shares.push({ asset, placed_in_service: placed, pct });
+  }
+  return shares;
+}
+
 // Strict like the corrections: the overlay applies every field the payload carries, and code
 // (not the model) writes the kind, so a value outside the validator's canonical shape is no effect.
 function parseProfileFactValue(target: string, raw: unknown): ProfileFactValue | null {
@@ -597,6 +644,27 @@ function parseProfileFactValue(target: string, raw: unknown): ProfileFactValue |
     return { field, bands };
   }
   if (onUse) return null;
+  const onVehicle = target.startsWith('veh_');
+  if ((VEHICLE_COUNT_FIELDS as readonly unknown[]).includes(field)) {
+    if (!onVehicle || keys.some((key) => key !== 'field' && key !== 'value')) return null;
+    const value = raw['value'];
+    return value === null || isNonNegativeInteger(value, VEHICLE_COUNT_MAX)
+      ? { field: field as VehicleCountField, value }
+      : null;
+  }
+  if (onVehicle) return null;
+  if (field === 'equipment_business_use') {
+    if (keys.some((key) => key !== 'field' && key !== 'shares')) return null;
+    const shares = parseEquipmentShares(raw['shares']);
+    return shares === null ? null : { field, shares };
+  }
+  if ((INVENTORY_FIELDS as readonly unknown[]).includes(field)) {
+    if (keys.some((key) => key !== 'field' && key !== 'cents')) return null;
+    const cents = raw['cents'];
+    return isNonNegativeInteger(cents, INVENTORY_CENTS_MAX)
+      ? { field: field as InventoryField, cents }
+      : null;
+  }
   if (field === 'fair_rental_days' || field === 'personal_use_days' || field === 'stay_count') {
     if (keys.some((key) => key !== 'field' && key !== 'value')) return null;
     const value = raw['value'];
@@ -626,7 +694,7 @@ function parseProfileFactValue(target: string, raw: unknown): ProfileFactValue |
 function parseProfileFact(value: Record<string, unknown>): ProfileFactEffect | null {
   if (Object.keys(value).some((key) => !PROFILE_FACT_KEYS.has(key))) return null;
   const target = value['target'];
-  if (typeof target !== 'string' || !/^(ent|use)_[1-9]\d*$/.test(target)) return null;
+  if (typeof target !== 'string' || !/^(ent|use|veh)_[1-9]\d*$/.test(target)) return null;
   const name = value['name'];
   if (typeof name !== 'string' || name === '' || name.length > PROFILE_FACT_NAME_MAX) return null;
   const fact = parseProfileFactValue(target, value['fact']);
@@ -1068,7 +1136,7 @@ export function renderTripPlacement(placedBy: unknown, placeName: string): strin
 
 // Hand-rolled cents formatting: the wording is a pure function of the payload, so it must not
 // depend on the ICU database a host Node build carries either.
-function formatCents(cents: number): string {
+export function formatCents(cents: number): string {
   const sign = cents < 0 ? '-' : '';
   const absolute = Math.abs(cents);
   const dollars = Math.floor(absolute / 100).toString();
@@ -1291,17 +1359,48 @@ const PROFILE_FACT_DAY_WORDING = {
   fair_rental_days: 'fair rental days',
   personal_use_days: 'personal-use days',
   stay_count: 'stays',
+  total_miles: 'total miles for the year',
+  commuting_miles: 'commuting miles',
+  personal_miles: 'personal miles',
 } as const;
+
+const INVENTORY_WORDING = {
+  opening_inventory: 'inventory at the beginning of the year',
+  closing_inventory: 'inventory at the end of the year',
+} as const;
+
+/** Cents as dollars with two places: this module imports nothing. */
+function dollarsOf(cents: number): string {
+  return `${String(Math.floor(cents / 100))}.${String(cents % 100).padStart(2, '0')}`;
+}
 
 function renderProfileFact(effect: ProfileFactEffect): string {
   const { fact } = effect;
   switch (fact.field) {
+    case 'total_miles':
+    case 'commuting_miles':
+    case 'personal_miles':
+      return fact.value === null
+        ? `${effect.name}: ${PROFILE_FACT_DAY_WORDING[fact.field]} no longer stated.`
+        : `${effect.name}: ${PROFILE_FACT_DAY_WORDING[fact.field]} recorded as ${String(fact.value)}.`;
     case 'fair_rental_days':
     case 'personal_use_days':
     case 'stay_count':
       return `${effect.name}: ${PROFILE_FACT_DAY_WORDING[fact.field]} recorded as ${String(fact.value)}.`;
+    case 'opening_inventory':
+    case 'closing_inventory':
+      return `${effect.name}: ${INVENTORY_WORDING[fact.field]} recorded as ${dollarsOf(fact.cents)}.`;
     case 'services_note':
       return `${effect.name}: services recorded as \u201c${fact.value}\u201d.`;
+    case 'equipment_business_use':
+      return fact.shares.length === 0
+        ? `${effect.name}: no business-use share on equipment recorded.`
+        : `${effect.name}: business-use share on equipment recorded as ${fact.shares
+            .map(
+              (share) =>
+                `${share.asset} (first used ${share.placed_in_service}) ${String(share.pct)}%`,
+            )
+            .join('; ')}.`;
     case 'home_office':
       return `${effect.name}: home office recorded as ${fact.office_sq_ft} sq ft of a ${fact.home_sq_ft} sq ft home.`;
     case 'miles': {

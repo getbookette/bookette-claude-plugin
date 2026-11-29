@@ -7,9 +7,12 @@
  * reports read off them. Every module's errors and warnings join the checks in that order, and
  * the build passes exactly when none reported an error.
  */
-import type { CapitalCostRules } from '../scripts/capital_costs';
+import type { EquipmentShare } from '../profile-facts';
+import { foundEquipmentTestOf, type CapitalCostRules } from '../scripts/capital_costs';
 import type { HomeOfficeResult } from '../scripts/home_office';
 import { fmtCents } from '../money';
+import { costOfGoodsRows } from './cost-of-goods';
+import { unmatchedEquipmentShares } from './equipment-shares';
 import { capitalCostComparisons, depreciationRegister } from './depreciation';
 import type { Convert } from './fx-use';
 import { rentalUseRows } from './rental-use';
@@ -67,6 +70,8 @@ export interface AbacusInputs {
   readonly homeOffice: HomeOfficeResult;
   /** The ledger's own fx path. */
   readonly convert: Convert;
+  /** The person's recorded equipment shares by place key (`profile_fact:` answers, issue #1950). */
+  readonly equipmentShares: ReadonlyMap<string, readonly EquipmentShare[]>;
 }
 
 export function computeBooks(inputs: AbacusInputs): { result: BooksResult; errors: string[] } {
@@ -147,6 +152,7 @@ export function computeBooks(inputs: AbacusInputs): { result: BooksResult; error
     vehicleLines: placed.vehicleLines,
     mileageRules: inputs.mileageRules,
     taxYear,
+    entitySchedules: new Map(entityList.map((entity) => [text(entity.key), text(entity.schedule)])),
   });
   errors.push(...vehicleRows.errors);
   warnings.push(...vehicleRows.warnings);
@@ -160,6 +166,7 @@ export function computeBooks(inputs: AbacusInputs): { result: BooksResult; error
   });
   errors.push(...rental.errors);
 
+  const costOfGoods = costOfGoodsRows(books, scheduleLines);
   const comparisons = capitalCostComparisons({
     taggedLines: placed.taggedLines,
     capitalAssets: register.capitalAssets,
@@ -168,6 +175,12 @@ export function computeBooks(inputs: AbacusInputs): { result: BooksResult; error
     capitalCostRules,
     taxYear,
   });
+
+  const sharesOnNothing = unmatchedEquipmentShares(
+    entityList,
+    inputs.equipmentShares,
+    foundEquipmentTestOf(capitalCostRules, depreciationRules),
+  );
 
   const result: BooksResult = {
     label: LABEL,
@@ -192,8 +205,14 @@ export function computeBooks(inputs: AbacusInputs): { result: BooksResult; error
     // The in-year lines the run's rates cannot price (decision record 0159), with what they will
     // take: present only when a line is unpriced, so books with none read as before.
     ...(placed.unpriced.length > 0 ? { unpriced: placed.unpriced } : {}),
+    // Present only when a Schedule C book has cost-of-goods lines or inventory facts, so books
+    // with none read as before.
+    ...(costOfGoods.length > 0 ? { cost_of_goods: costOfGoods } : {}),
     // Present only when a line is settled, so books with none read as before.
     ...(placed.settled.length > 0 ? { settled: placed.settled } : {}),
+    // The recorded equipment shares no asset of the run takes (issue #1950), for the accountant:
+    // present only when one is, so books with none read as before.
+    ...(sharesOnNothing.length > 0 ? { equipment_shares_unmatched: sharesOnNothing } : {}),
     fx_used: placed.fxUsed,
     checks: checksOf(errors, warnings, placed.ledgerItems),
   };

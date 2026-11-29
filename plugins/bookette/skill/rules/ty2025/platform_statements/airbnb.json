@@ -7,7 +7,7 @@
       "columns": [
         { "name": "Confirmation Code", "kind": "metadata", "confidence": "recalled" },
         { "name": "Type", "kind": "metadata", "confidence": "documented" },
-        { "name": "Listing", "kind": "metadata", "confidence": "recalled" },
+        { "name": "Listing", "kind": "metadata", "confidence": "recalled", "listing_title": true },
         { "name": "Start Date", "kind": "metadata", "confidence": "recalled" },
         { "name": "End Date", "kind": "metadata", "confidence": "recalled" },
         { "name": "Currency", "kind": "metadata", "confidence": "recalled" },

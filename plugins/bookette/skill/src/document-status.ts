@@ -31,6 +31,18 @@ export function documentStatus(value: unknown): DocumentStatus | null {
     : null;
 }
 
+export const INCOME_DOC_TYPES = [
+  'form_1099_nec',
+  'form_1099_misc',
+  'form_1099_k',
+  'form_1099_other',
+  'schedule_k1',
+] as const;
+
+export function isIncomeDocument(docType: unknown): boolean {
+  return typeof docType === 'string' && (INCOME_DOC_TYPES as readonly string[]).includes(docType);
+}
+
 /** The document types whose lines carry no printed date of their own: an information return for
  *  the tax year, booked on its last day (issue #1042) — a 1099-NEC, a 1099-MISC, a K-1 (which
  *  books no line since #1161, kept for the reader's dateless list) and the mortgage interest

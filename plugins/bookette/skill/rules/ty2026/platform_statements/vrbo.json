@@ -87,7 +87,7 @@
         },
         {
           "name": "Tax",
-          "kind": "tax-seller-remitted",
+          "kind": "gross-component",
           "confidence": "documented",
           "sign": "positive"
         },
@@ -107,7 +107,7 @@
         },
         {
           "name": "Paid By Guest",
-          "kind": "metadata",
+          "kind": "gross-component",
           "confidence": "documented",
           "sign": "varies",
           "sign_note": "refund rows post negative with no revenue listed"
@@ -183,7 +183,23 @@
           "Damage Deposit Claim": "earning"
         }
       },
-      "reconcile": { "closed": false, "reason": "no-component-identity" }
+      "reconcile": {
+        "closed": true,
+        "equals": "zero",
+        "terms": [
+          { "column": "Paid By Guest", "rows": ["earning", "deposit"], "sign": "positive" },
+          { "column": "Service Fee", "rows": ["earning", "deposit"], "sign": "negative" },
+          { "column": "Commission", "rows": ["earning", "deposit"], "sign": "negative" },
+          { "column": "VAT on Commission", "rows": ["earning", "deposit"], "sign": "negative" },
+          {
+            "column": "Payment Processing Fee",
+            "rows": ["earning", "deposit"],
+            "sign": "negative"
+          },
+          { "column": "Stay Tax We Remit", "rows": ["earning", "deposit"], "sign": "negative" },
+          { "column": "Payable To You", "rows": ["earning", "deposit"], "sign": "negative" }
+        ]
+      }
     },
     {
       "name": "Stay tax report",
@@ -230,7 +246,8 @@
       "name": "retained-deposit",
       "summary": "Payout summary report",
       "history": "Payment history report",
-      "claim_row": "Damage Deposit Claim"
+      "claim_row": "Damage Deposit Claim",
+      "claim_date": "Payment Date"
     }
   ],
   "provenance": [

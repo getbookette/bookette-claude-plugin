@@ -22,7 +22,7 @@
   {
     "kind": "missing_receipt",
     "gap": "lodging",
-    "message": "No hotel stay is on record for the nights of 2026-04-10 and 2026-04-11 of the Denver trip.",
+    "message": "No hotel stay is on record for the nights of 2026-04-10 and 2026-04-11 of the Denver trip; no card or bank row charges the stay.",
     "cites": ["trip:denver_apr"]
   },
   {

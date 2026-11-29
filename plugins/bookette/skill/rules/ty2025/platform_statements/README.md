@@ -9,6 +9,10 @@ spelling drift between this data and the synthetic fixtures in
 `packages/test-fixtures/documents/platform-statements/` is a defect; the spec
 pins the fixture-header equality.
 
+A metadata column whose cells print a rental listing's title carries
+`"listing_title": true` (Airbnb's `Listing`; decision record 0190): the books
+checker reads a code-read statement's listing titles from that column alone.
+
 Each file carries `provenance[]` whose URL set equals its `manifest.json`
 `source_url` set — the checker cross-checks the two so they cannot drift.
 Column confidence is per column: `documented` names a column the platform's own

@@ -22,7 +22,7 @@ import { readWebValues, rulesIndex } from '../web_values';
 import { loadCapitalCostRules } from './capital_costs';
 import { readFxSnapshotBeside, toUsd } from './fx';
 import { homeOfficeReadings, readHomeCosts } from './home_office';
-import { loadProfile } from './profile';
+import { loadProfile, recordedEquipmentListsOf } from './profile';
 import { readTaxPayments } from './tax_payments';
 
 export { actionRows, renderMarkdown, type ActionRow } from '../abacus/render';
@@ -100,6 +100,7 @@ export function readAbacusInputs(workspace: string, skillDir: string): AbacusInp
     confirmedValues,
     rulesCovered,
     homeOffice,
+    equipmentShares: recordedEquipmentListsOf(workspace),
     convert: (currency: string, day: string, amount: Dec) =>
       toUsd(rules, currency, day, amount, fxSnapshot),
   };

@@ -97,7 +97,27 @@ function checkYearDir(rulesRoot: string, name: string, problems: string[]): void
     if (relative === 'manifest.json' || listed.has(relative)) continue;
     problems.push(`${name}/${relative} lacks a source: it is not listed in manifest.json`);
   }
-  checkTreatmentTies(name, yearDir, problems);
+  const lines = scheduleLinesOf(name, yearDir, problems);
+  if (lines !== undefined) {
+    checkTreatmentTies(name, lines, problems);
+    checkLineNotes(name, lines, problems);
+  }
+}
+
+function scheduleLinesOf(
+  name: string,
+  yearDir: string,
+  problems: string[],
+): Record<string, unknown> | undefined {
+  const path = join(yearDir, 'schedule_lines.json');
+  if (!isRegularFile(path)) return undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+    return isPlainObject(parsed) ? parsed : undefined;
+  } catch {
+    problems.push(`${name}/schedule_lines.json does not parse as JSON`);
+    return undefined;
+  }
 }
 
 /**
@@ -105,17 +125,12 @@ function checkYearDir(rulesRoot: string, name: string, problems: string[]): void
  * schedule, lines of that schedule's own table with one of the tie names the code knows. A tie on
  * a line the table lacks would never be judged a tie, so a person's pick onto it would be taken.
  */
-function checkTreatmentTies(name: string, yearDir: string, problems: string[]): void {
-  const path = join(yearDir, 'schedule_lines.json');
-  if (!isRegularFile(path)) return;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
-  } catch {
-    problems.push(`${name}/schedule_lines.json does not parse as JSON`);
-    return;
-  }
-  if (!isPlainObject(parsed) || !('treatment_ties' in parsed)) return;
+function checkTreatmentTies(
+  name: string,
+  parsed: Record<string, unknown>,
+  problems: string[],
+): void {
+  if (!('treatment_ties' in parsed)) return;
   const ties = parsed['treatment_ties'];
   if (!isPlainObject(ties)) {
     problems.push(`${name}/schedule_lines.json: treatment_ties is not an object`);
@@ -143,6 +158,41 @@ function checkTreatmentTies(name: string, yearDir: string, problems: string[]): 
         problems.push(
           `${name}/schedule_lines.json: treatment_ties ${schedule} line ${line} names a tie outside ${TREATMENT_TIE_NAMES.join(', ')}`,
         );
+      }
+    }
+  }
+}
+
+/**
+ * A year's `line_notes` (decision record 0178 item 5) says, per schedule, what books on a line of
+ * that schedule's own table. The agent reads a note as written, so a note on a line the table
+ * lacks would send a purchase to a line the year's books cannot carry. Only the keys are held:
+ * what a note says is prose no code reads.
+ */
+function checkLineNotes(name: string, parsed: Record<string, unknown>, problems: string[]): void {
+  if (!('line_notes' in parsed)) return;
+  const where = `${name}/schedule_lines.json: line_notes`;
+  const notes = parsed['line_notes'];
+  if (!isPlainObject(notes)) {
+    problems.push(`${where} is not an object`);
+    return;
+  }
+  for (const [schedule, noted] of Object.entries(notes)) {
+    const table = parsed[schedule];
+    if ((schedule !== 'C' && schedule !== 'E') || !isPlainObject(table)) {
+      problems.push(`${where} names ${schedule}, which is not a schedule the file tables`);
+      continue;
+    }
+    if (!isPlainObject(noted)) {
+      problems.push(`${where} ${schedule} is not an object`);
+      continue;
+    }
+    for (const [line, note] of Object.entries(noted)) {
+      if (!Object.hasOwn(table, line)) {
+        problems.push(`${where} notes ${schedule} line ${line}, which its table lacks`);
+      }
+      if (typeof note !== 'string' || note.trim() === '') {
+        problems.push(`${where} ${schedule} line ${line} is not a non-empty string`);
       }
     }
   }

@@ -5,7 +5,16 @@
  * readings of the same facts each, computed from rules data and never chosen between.
  */
 import { isValidDay } from '../dates';
-import { addCents, divideHalfUp, fmtCents, parseDec, SCALE, toCents, type Dec } from '../money';
+import {
+  addCents,
+  divideHalfUp,
+  fmtCents,
+  parseDec,
+  percentOfCents,
+  SCALE,
+  toCents,
+  type Dec,
+} from '../money';
 import {
   expenseComparisonKind,
   expenseMacrsRows,
@@ -146,6 +155,20 @@ export function yearBookings(asset: {
   return book;
 }
 
+/**
+ * An asset's recorded business-use share (issue #1950): a whole percent from 1 to 100, absent or
+ * null when not stated. The string is the error for a value the register cannot hold; a share of
+ * 100 is returned as 100 and scales nothing.
+ */
+function businessUsePctOf(value: unknown): number | null | string {
+  if (value === undefined || value === null) return null;
+  const pct = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof pct !== 'number' || !Number.isInteger(pct) || pct < 1 || pct > 100) {
+    return 'a bad business_use_pct (a whole percent from 1 to 100)';
+  }
+  return pct;
+}
+
 /** The register over every entity's assets for the tax year. */
 export function depreciationRegister(inputs: RegisterInputs): Register {
   const { entities, depreciationRules, capitalCostRules, taxYear } = inputs;
@@ -209,6 +232,12 @@ export function depreciationRegister(inputs: RegisterInputs): Register {
           continue;
         }
       }
+      const parsedShare = businessUsePctOf(asset.business_use_pct);
+      if (typeof parsedShare === 'string') {
+        errors.push(`${entityKey}: asset ${text(asset.description)} has ${parsedShare}`);
+        continue;
+      }
+      const businessUsePct = parsedShare;
       let recordedPriorAccumulated: bigint | null = null;
       if (asset.prior_accumulated !== undefined && asset.prior_accumulated !== null) {
         try {
@@ -254,6 +283,7 @@ export function depreciationRegister(inputs: RegisterInputs): Register {
             placedInService,
             disposedOn,
             basisCents,
+            businessUsePct,
           });
         }
         // No rule for the class: the register lists the asset's inputs for the
@@ -270,6 +300,7 @@ export function depreciationRegister(inputs: RegisterInputs): Register {
         };
         if (isPersonalClass(capitalCostRules, assetClass)) row.personal_property = true;
         if (disposedOn !== null) row.disposed_on = disposedOn;
+        if (businessUsePct !== null && businessUsePct < 100) row.business_use_pct = businessUsePct;
         if (recordedPriorAccumulated !== null) {
           row.recorded_prior_accumulated_cents = Number(recordedPriorAccumulated);
         }
@@ -287,17 +318,30 @@ export function depreciationRegister(inputs: RegisterInputs): Register {
       const annualCents = divideHalfUp(basis.v * 100n, years.v);
       const book = yearBookings({ basis, basisCents, years, placedInService, disposedOn });
       const booked = book(taxYear);
-      const amountCents = booked.cents;
+      // The person's recorded business-use share scales each year's full figure (issue #1950):
+      // the full figure stays the first step, and a share of 100 or none books it as it is.
+      const share = businessUsePct !== null && businessUsePct < 100 ? businessUsePct : null;
+      const shareText = share === null ? null : `${String(share)}%`;
+      const atShare = (fullCents: bigint): bigint =>
+        share === null ? fullCents : percentOfCents(fullCents, parseDec(String(share)));
       const line = entitySchedule === 'E' ? '18' : '13';
-      // The register's prior figure is the schedule's own accumulation through the year
-      // before the tax year, computed here year by year - never read from the profile.
-      let priorCents = 0n;
-      for (let earlierYear = placedYear; earlierYear < taxYear; earlierYear++) {
-        priorCents += book(earlierYear).cents;
-      }
-      const rawAccumulated = priorCents + amountCents;
-      const accumulatedCents = rawAccumulated > basisCents ? basisCents : rawAccumulated;
-      const remainingCents = basisCents - accumulatedCents;
+      // The share scales the cumulative full figure, and a year is the difference of two scaled
+      // cumulative figures, so the years telescope to the basis at the share and every printed
+      // working adds up; scaling each year alone would drift by the rounding of every year.
+      const fullThrough = (year: number): bigint => {
+        let cumulative = 0n;
+        for (let earlierYear = placedYear; earlierYear <= year; earlierYear++) {
+          cumulative += book(earlierYear).cents;
+        }
+        return cumulative;
+      };
+      const fullPrior = fullThrough(taxYear - 1);
+      const fullAccumulated = fullPrior + booked.cents;
+      const priorCents = atShare(fullPrior);
+      const accumulatedCents = atShare(fullAccumulated);
+      const amountCents = accumulatedCents - priorCents;
+      const shareBasisCents = atShare(basisCents);
+      const remainingCents = shareBasisCents - accumulatedCents;
       const row: Json = {
         entity: entityKey,
         asset: text(asset.description) || null,
@@ -307,19 +351,32 @@ export function depreciationRegister(inputs: RegisterInputs): Register {
         prior_accumulated_cents: Number(priorCents),
         accumulated_cents: Number(accumulatedCents),
         remaining_basis_cents: Number(remainingCents),
+        ...(share === null
+          ? {}
+          : { business_use_pct: share, full_amount_cents: Number(booked.cents) }),
         steps: [
           `depreciable basis = ${fmtCents(toCents(parseDec(text(asset.cost_basis))))} - ${fmtCents(toCents(parseDec(text(asset.land_value ?? '0'))))} = ${fmtCents(basisCents)}`,
           `annual = ${fmtCents(basisCents)} / ${text(rule.recovery_years)} years = ${fmtCents(annualCents)}`,
           booked.step,
+          ...(shareText === null
+            ? []
+            : [
+                `business-use share = ${shareText}, recorded by the person`,
+                `earlier years are figured at this share${recordedPriorAccumulated !== null && recordedPriorAccumulated !== priorCents ? '; the prior figure the person recorded is listed beside the computed one and replaces nothing' : ''}`,
+                `accumulated through ${String(taxYear - 1)} at the share = full ${fmtCents(fullPrior)} x ${shareText} = ${fmtCents(priorCents)}`,
+                `accumulated through ${String(taxYear)} at the share = full ${fmtCents(fullAccumulated)} x ${shareText} = ${fmtCents(accumulatedCents)}`,
+                `${String(taxYear)} at the share = ${fmtCents(accumulatedCents)} - ${fmtCents(priorCents)} = ${fmtCents(amountCents)}`,
+                `depreciable basis at the share = ${fmtCents(basisCents)} x ${shareText} = ${fmtCents(shareBasisCents)}`,
+              ]),
           `prior accumulated through ${String(taxYear - 1)} = ${fmtCents(priorCents)}`,
           `accumulated in ${String(taxYear)} = ${fmtCents(priorCents)} + ${fmtCents(amountCents)} = ${fmtCents(accumulatedCents)}`,
-          `remaining basis = ${fmtCents(basisCents)} - ${fmtCents(accumulatedCents)} = ${fmtCents(remainingCents)}`,
+          `remaining basis = ${fmtCents(shareBasisCents)} - ${fmtCents(accumulatedCents)} = ${fmtCents(remainingCents)}`,
         ],
       };
       if (recordedPriorAccumulated !== null && recordedPriorAccumulated !== priorCents) {
         row.recorded_prior_accumulated_cents = Number(recordedPriorAccumulated);
         warnings.push(
-          `${entityKey}: asset ${text(asset.description)} carries a recorded prior_accumulated of ${fmtCents(recordedPriorAccumulated)} but the schedule computes ${fmtCents(priorCents)} through ${String(taxYear - 1)}`,
+          `${entityKey}: asset ${text(asset.description)} carries a recorded prior_accumulated of ${fmtCents(recordedPriorAccumulated)} but the schedule computes ${fmtCents(priorCents)} through ${String(taxYear - 1)}${shareText === null ? '' : ` at the recorded business-use share of ${shareText}`}`,
         );
       }
       rows.push(row);

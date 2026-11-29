@@ -9,6 +9,12 @@ import { isValidDay } from '../dates';
 import { addCents, fmtCents, parseDec, type Dec } from '../money';
 import type { TaggedLine } from '../scripts/capital_costs';
 import { FxError } from '../scripts/fx';
+import {
+  costOfGoodsLinesOf,
+  costOfGoodsOf,
+  costOfGoodsRow,
+  inventoryCentsOf,
+} from './cost-of-goods';
 import { fxFactsOf, fxUsedRow, type Convert, type FxFacts } from './fx-use';
 import { asArray, asObject, named, strOrNull, text, type Json } from './values';
 
@@ -36,6 +42,9 @@ export type Book = {
   schedule: unknown;
   lines: Map<string, Slot>;
   k1_boxes: Map<string, BoxSlot>;
+  /** The person's inventory facts for the year, in cents; null while not recorded. */
+  openingInventory: bigint | null;
+  closingInventory: bigint | null;
 };
 
 /** A figure another module books onto an entity's schedule line, beside the ledger's own. */
@@ -57,6 +66,8 @@ export function openBooks(entities: ReadonlyMap<string, Json>): Map<string, Book
       schedule: entity.schedule,
       lines: new Map(),
       k1_boxes: new Map(),
+      openingInventory: inventoryCentsOf(entity.opening_inventory_cents),
+      closingInventory: inventoryCentsOf(entity.closing_inventory_cents),
     });
   }
   return books;
@@ -78,6 +89,25 @@ export function incomeLinesOf(scheduleLines: Json, schedule: string | null): str
   return schedule === 'C' || schedule === 'E'
     ? (asArray(asObject(scheduleLines.income_lines)[schedule]) as string[])
     : [];
+}
+
+/** The schedule's lines that are a positive amount reducing income (C 2); read from the rules data. */
+export function incomeReductionLinesOf(scheduleLines: Json, schedule: string | null): string[] {
+  return schedule === 'C' || schedule === 'E'
+    ? (asArray(asObject(scheduleLines.income_reductions)[schedule]) as string[])
+    : [];
+}
+
+/** The ledger kind a line on the schedule carries: its side of the form, never chosen per item. */
+export function ledgerKindOfLine(
+  scheduleLines: Json,
+  schedule: string | null,
+  line: string,
+): 'income' | 'income_reduction' | 'expense' {
+  if (incomeLinesOf(scheduleLines, schedule).includes(line)) return 'income';
+  return incomeReductionLinesOf(scheduleLines, schedule).includes(line)
+    ? 'income_reduction'
+    : 'expense';
 }
 
 /** Add one entry to a line, opening the line under `label` when the book has no entry on it. */
@@ -257,7 +287,10 @@ export function placeLedger(inputs: LedgerInputs): LedgerPlacement {
     if (inYear) {
       try {
         const converted = convert(strOrNull(item.currency) ?? 'USD', day, amount);
-        cents = converted.cents;
+        // A reduction line lowers income by its magnitude, whatever sign the refund was printed
+        // or moved with; every later reader sees the positive figure.
+        cents =
+          kind === 'income_reduction' && converted.cents < 0n ? -converted.cents : converted.cents;
         info = converted.info;
       } catch (error) {
         if (error instanceof FxError && (error.code === 'no_rate' || error.code === 'no_source')) {
@@ -353,10 +386,7 @@ export function placeLedger(inputs: LedgerInputs): LedgerPlacement {
       errors.push(`${itemId}: line ${named(line)} is not a Schedule ${named(schedule)} line`);
       continue;
     }
-    const isIncomeLine = (
-      asArray(asObject(scheduleLines.income_lines)[schedule ?? '']) as string[]
-    ).includes(line);
-    if ((kind === 'income') !== isIncomeLine) {
+    if (kind !== ledgerKindOfLine(scheduleLines, schedule, line)) {
       errors.push(`${itemId}: kind ${named(kind)} does not fit line ${named(line)}`);
       continue;
     }
@@ -417,15 +447,20 @@ function lineOrder(a: string, b: string): number {
   return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-/** The entity's classified totals: income lines against everything else. */
+/** The entity's classified totals: income lines plus income less its reductions, and everything
+ *  else as expenses (a reduction line is a positive amount that lowers income, never an expense).
+ *  The cost-of-goods lines (Part III) are booked lines like any other and count as expenses: the
+ *  inventory reading of line 4 is a register shown beside them and is in no total. */
 function bookTotals(
   book: Book,
   incomeLines: readonly string[],
+  reductionLines: readonly string[],
 ): { income: bigint; expenses: bigint } {
   let income = 0n;
   let expenses = 0n;
   for (const [line, slot] of book.lines) {
     if (incomeLines.includes(line)) income = addCents(income, slot.total);
+    else if (reductionLines.includes(line)) income = addCents(income, -slot.total);
     else expenses = addCents(expenses, slot.total);
   }
   return { income, expenses };
@@ -450,7 +485,11 @@ export function combinedTotals(
     const schedule = strOrNull(book.schedule);
     if (schedule !== 'C' && schedule !== 'E') continue;
     const incomeLines = incomeLinesOf(scheduleLines, schedule);
-    const { income, expenses } = bookTotals(book, incomeLines);
+    const { income, expenses } = bookTotals(
+      book,
+      incomeLines,
+      incomeReductionLinesOf(scheduleLines, schedule),
+    );
     expenseTotal = addCents(expenseTotal, expenses);
     if (schedule !== 'E') continue;
     eExpenses = addCents(eExpenses, expenses);
@@ -482,6 +521,8 @@ export function entityReports(books: ReadonlyMap<string, Book>, scheduleLines: J
     // carry its own flag.
     const schedule = strOrNull(book.schedule);
     const incomeLines = incomeLinesOf(scheduleLines, schedule);
+    const reductionLines = incomeReductionLinesOf(scheduleLines, schedule);
+    const costLines = costOfGoodsLinesOf(scheduleLines, schedule);
     const lines: Json = {};
     for (const line of [...book.lines.keys()].sort(lineOrder)) {
       const slot = book.lines.get(line) ?? { label: '', total: 0n, entries: [] };
@@ -491,7 +532,10 @@ export function entityReports(books: ReadonlyMap<string, Book>, scheduleLines: J
         label: slot.label,
         total: fmtCents(slot.total),
         total_cents: Number(slot.total),
-        income: incomeLines.includes(line),
+        // A reduction line sits on the income side of the form; `reduces_income` marks the sign.
+        income: incomeLines.includes(line) || reductionLines.includes(line),
+        ...(reductionLines.includes(line) ? { reduces_income: true } : {}),
+        ...(costLines.includes(line) ? { cost_of_goods: true } : {}),
         entries: [...slot.entries],
       };
     }
@@ -514,7 +558,9 @@ export function entityReports(books: ReadonlyMap<string, Book>, scheduleLines: J
       k1_boxes: k1Boxes,
     };
     if (schedule === 'C' || schedule === 'E') {
-      const { income, expenses } = bookTotals(book, incomeLines);
+      const { income, expenses } = bookTotals(book, incomeLines, reductionLines);
+      const costOfGoods = costOfGoodsOf(book, scheduleLines);
+      if (costOfGoods !== null) report.cost_of_goods = costOfGoodsRow(costOfGoods);
       report.income_total = fmtCents(income);
       report.income_total_cents = Number(income);
       report.expense_total = fmtCents(expenses);

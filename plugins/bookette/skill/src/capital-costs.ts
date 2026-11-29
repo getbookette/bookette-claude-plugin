@@ -43,14 +43,25 @@ export const CAPITAL_MISSING = [
   'mid_quarter_threshold_pct',
   'de_minimis_per_item_cents',
   'de_minimis_per_item_with_afs_cents',
+  'equipment_share_open_item_at_or_below_pct',
 ] as const;
 
 export type CapitalMissing = (typeof CAPITAL_MISSING)[number];
 
 /**
  * The limits an expensing-or-MACRS row lists as passed, each from the rules data: shown beside
- * both readings for the accountant and never applied to either figure.
+ * both readings for the accountant and never applied to either figure. `share_at_or_below_half`
+ * is the person's recorded business-use share of an equipment asset at or below the rules data's
+ * `equipment_share_open_item_at_or_below_pct` (50): which methods are open is the accountant's
+ * call, and the row's open item says so (issue #1950).
  */
-export const EXPENSE_LIMITS = ['over_de_minimis', 'over_de_minimis_with_afs'] as const;
+/** The expensing row's word for an equipment share at or below the rules data's threshold. */
+export const EQUIPMENT_SHARE_LIMIT = 'share_at_or_below_half';
+
+export const EXPENSE_LIMITS = [
+  'over_de_minimis',
+  'over_de_minimis_with_afs',
+  EQUIPMENT_SHARE_LIMIT,
+] as const;
 
 export type ExpenseLimit = (typeof EXPENSE_LIMITS)[number];

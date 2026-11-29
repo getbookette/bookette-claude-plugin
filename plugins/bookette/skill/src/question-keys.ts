@@ -28,7 +28,7 @@ export const PLACEMENT_QUESTION_KEY_PATTERN =
  *  id, pinned equal by packages/config/test/placement-key-pattern.spec.ts. */
 export const PER_DOCUMENT_OPTION_ID = 'per_document';
 
-/** The registry's closed set of question kinds (0104 item 2). */
+/** 0104 item 2's closed set of kinds. */
 export const QUESTION_KINDS = ['question', 'open'] as const;
 
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
@@ -41,12 +41,10 @@ export const OPEN_QUESTION_KEY_MAX_LENGTH = 64;
 /** snake_case after the prefix: runs of lowercase letters and digits joined by single underscores. */
 export const OPEN_QUESTION_KEY_PATTERN = /^open_[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
-/** True for a well-formed key of the agent's own: the pattern and the whole-key length limit. */
 export function isOpenQuestionKey(key: string): boolean {
   return key.length <= OPEN_QUESTION_KEY_MAX_LENGTH && OPEN_QUESTION_KEY_PATTERN.test(key);
 }
 
-/** The kind a key implies: `open` for a well-formed `open_` key, `question` for any other. */
 export function questionKindOfKey(key: string): QuestionKind {
   return isOpenQuestionKey(key) ? 'open' : 'question';
 }
@@ -60,7 +58,6 @@ export function questionKindOfKey(key: string): QuestionKind {
 // passing the outputs' identifier, URL and policy scan as `flagged`, so this file stays
 // import-free.
 
-/** What a fact kind's subject names (the catalog's `open.facts[].subject`). */
 export const OPEN_QUESTION_SUBJECTS = ['document', 'place', 'entity', 'vehicle', 'use'] as const;
 
 export type OpenQuestionSubject = (typeof OPEN_QUESTION_SUBJECTS)[number];
@@ -74,6 +71,10 @@ export type OpenQuestionSubject = (typeof OPEN_QUESTION_SUBJECTS)[number];
  * effect booking them to the gross's place), and check_outputs holds the question to them.
  */
 export const PASS_THROUGH_FACT = 'pass_through';
+
+/** The fact kind of a mileage log's labels no mapping settles (issue #1944): which place their
+ *  drives were for. Its subject is the log, so its key is `open_<document>_log_label`. */
+export const LOG_LABEL_FACT = 'log_label';
 
 /** The longest subject: with `open_`, the longest fact kind and a two-digit follow-up number, a
  *  key stays within OPEN_QUESTION_KEY_MAX_LENGTH. */
@@ -114,7 +115,6 @@ export function keyWords(text: string): string[] {
   return words.filter((word) => !/\d{9}/.test(word));
 }
 
-/** Whole words while they fit in `max` characters joined by `_`; a first word longer is cut. */
 function fitWords(words: readonly string[], max: number): string[] {
   const kept: string[] = [];
   let length = -1;
@@ -154,7 +154,6 @@ function safeSubject(
   }
 }
 
-/** A document's name below `inbox/` without its extension, folders included (`may/scan`). */
 function documentName(path: string): string {
   const below = path.startsWith('inbox/') ? path.slice('inbox/'.length) : path;
   const slash = below.lastIndexOf('/');
@@ -163,7 +162,6 @@ function documentName(path: string): string {
   return `${below.slice(0, slash + 1)}${dot > 0 ? file.slice(0, dot) : file}`;
 }
 
-/** The words a document's name spells within the document budget. */
 function documentWords(path: string): string[] {
   return fitWords(keyWords(documentName(path)), DOCUMENT_MAX);
 }
@@ -193,14 +191,12 @@ export function profileKeySubject(key: string, fact: string, flagged: KeyFlag): 
     : hashSubject(key);
 }
 
-/** A recipe key's parts: its subject, its fact kind and its follow-up number (null on the first ask). */
 export interface OpenQuestionKeyParts {
   readonly subject: string;
   readonly fact: string;
   readonly followUp: number | null;
 }
 
-/** The recipe key of a subject and a fact, `_<n>` appended for a follow-up (n from 2). */
 export function openQuestionKey(
   subject: string,
   fact: string,
@@ -247,22 +243,17 @@ export function isOpenPlacementKey(key: string): boolean {
   return parseOpenQuestionKey(key, ['placement'])?.fact === 'placement';
 }
 
-/** A line the key recipe reads: the document it was booked from and its vendor. */
 export interface KeyLine {
   readonly sourceFile: string | null;
   readonly vendor: string | null;
 }
 
-/** The parts of an option's effect the key recipe reads. */
 export interface KeyEffect {
   readonly kind: string;
   readonly entityKey?: string;
   readonly entityName?: string;
 }
 
-/** A question as the key recipe reads it: its fact kind, the profile key it is about (an
- *  entity, a vehicle or a place's use of a vehicle, where its options name none), its cites and
- *  its options' effects. */
 export interface KeyQuestion {
   readonly fact: string;
   readonly about: string | null;

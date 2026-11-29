@@ -56,12 +56,16 @@
         "fetched": "2026-09-28"
       },
       {
-        "source_url": "https://aoprals.state.gov/web920/per_diem.asp",
-        "fetched": "2026-09-28"
-      },
-      {
         "source_url": "https://www.irs.gov/publications/p463",
         "fetched": "2026-10-29"
+      },
+      {
+        "source_url": "https://allowances.state.gov/web920/per_diem_action.asp",
+        "fetched": "2026-11-18"
+      },
+      {
+        "source_url": "https://www.travel.dod.mil/Portals/119/Documents/Allowances/Per_Diem/OCONUS/Current_OCONUS_Rates.pdf",
+        "fetched": "2026-11-18"
       }
     ],
     "schedule_lines.json": [
@@ -72,6 +76,14 @@
       {
         "source_url": "https://www.irs.gov/pub/irs-dft/f1040se--dft.pdf",
         "fetched": "2026-10-01"
+      },
+      {
+        "source_url": "https://www.irs.gov/pub/irs-dft/i1040sc--dft.pdf",
+        "fetched": "2026-11-28"
+      },
+      {
+        "source_url": "https://www.irs.gov/pub/irs-dft/i1040se--dft.pdf",
+        "fetched": "2026-11-28"
       }
     ],
     "depreciation.json": [

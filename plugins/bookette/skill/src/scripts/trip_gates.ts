@@ -1,73 +1,25 @@
 /**
  * The trip gates of step 8 (issue #1068, decision record 0132): a run records the trips its
- * documents show into `out/profile.resolved.json` by default, and these gates are what keeps a
- * recorded trip a fact the documents carry rather than one the model chose.
+ * documents show, and these gates keep a recorded trip a fact the documents carry rather than one
+ * the model chose. A resolved trip the run records sits under a staged place, names the documents
+ * it was read from (this batch's or an earlier run's) and why it sits there, ties only lines
+ * inside its segments, overlaps no other trip, and states no purpose unless a note states it word
+ * for word or an event's name gives it.
  *
- * A resolved trip is the run's own record when profile.json does not stage its key and no
- * confirmed answer adds it (a `trip_register` add, or a trip a confirmed found place carries,
- * matched by place and segments as the code-applied moves match them). Such a trip:
+ * Every trip stays within MAX_SEGMENTS, no two of its segments share more than a leg's hand-off
+ * day, and every day stays inside the tax year (Abacus prices each calendar day once, so a wider
+ * overlap or a day of another year would count a day twice). A staged trip is carried as staged
+ * unless the person's own `trip_edit` or note changes it: the run never rewrites the person's
+ * register, and only the person's answer states Trip log facts, but a recorded trip's flight from
+ * its ticket. A declared trip covers its days (a travel line on its place ties it) unless its
+ * reading prints none of the trip's cities or another trip lists its document; a trip's findings
+ * carry their closed gap word, and a drive by own car with unstated miles takes a `mileage`
+ * finding.
  *
- * - sits under a place profile.json stages (a found place's trip rides its `entity_register`
- *   option's `trips` instead, and a trip no document places a `placement` question's options,
- *   each landing in the run that applies the answer);
- * - carries no purpose, unless the person's note for the trip's place or the year states it word
- *   for word, as one phrase of one note (the notes win), or its one purpose suggestion is an
- *   event's, whose name it then carries (task 37.8);
- * - names the documents it was read from (`documents`, this batch's) and why it sits under its
- *   place (`placed_by`), and every segment's first and last day is a day one of those documents
- *   prints: an ISO day in its out/documents.json `fields`, or the date of a line booked from it;
- * - ties only lines dated inside its segments;
- * - overlaps no other trip's days, and none a person's "Not a trip" answer took off the books;
- * - is listed for the accountant by a `trip_purpose_not_stated` finding while it has no purpose;
- * - may carry at most MAX_PURPOSE_SUGGESTIONS `purpose_suggestions` while it has no purpose (or
- *   the one event's name it carries), each `{text, document}` citing one of its own `documents` as
- *   that list spells it (issue #1195), an event's marked `event: true`, its text the event a page
- *   of that document's reading names (`other.event`, task 41.2): no other trip carries one;
- * - carries `travel: "flew"` only when one of its `documents` is an `airline_receipt`, and no other
- *   Trip log fact (task 37.8).
- *
- * On a run staged without `confirmed/` (a first run, or the personal tool's rebuild of the year,
- * decision record 0134) the run's findings replace the state's, so a staged trip and a trip the
- * person's own answer adds are listed by that finding too while they have no purpose.
- *
- * A trip the run records may also name documents an earlier run read (the confirmed digest's),
- * so a trip left unrecorded because no staged place took it is recorded once the person declares
- * the place; `placed_by: city` holds only where exactly one staged place's address is in a stop's
- * city, the city out/places.json gives it where profile.json's address prints it (task 41.2).
- *
- * Every trip: at most MAX_SEGMENTS segments, none sharing a day with another of the same trip,
- * every day inside the workspace's tax year (Abacus counts each segment day, so an overlap or a
- * day of another year would count a day twice or count a day these books do not keep). A staged
- * trip is carried as staged — its name, place, purpose, segments and Trip log facts (`travel`,
- * `vehicle`, `miles`, `personal_days`, `no_cost`) — unless the person's `trip_edit` answer for
- * its key changes them, or the person's note states the purpose of a trip staged with none: the
- * run never rewrites the person's register. The facts pass the shared `validateTripFacts`, a
- * vehicle is a staged one, and only the person's answer states them: a trip the run records
- * carries none but a flight from its ticket, and an answer's add carries exactly its answer's
- * (`trip_facts_invalid`).
- *
- * A trip the person declared (profile.json stages it, or their `trip_edit` answer adds it) covers
- * its days: a travel line of this batch on its place dated inside them ties a trip, a row printing
- * no city included, unless its staged reading prints an address in none of the trip's cities or
- * another trip lists its document (`trip_declared_days_untied`). A trip's `missing_receipt`
- * finding carries its closed `gap` word, never one the trip's `no_cost` lists, and a drive whose
- * miles are not stated takes one `mileage` finding, which a drive by own car must carry
- * (`trip_finding_gap`, `trip_miles_finding`; task 37.8).
- *
- * Beside them: a removed trip stays off the profile and a moved trip sits under the place its
- * answer names; a found place's trips are recorded under the place the confirmed answer gives its
- * lines (its register option, or an option placing them with a staged place) and come back on no
- * day a "Not a trip" answer removed; the trips a question's option carries are dated by this
- * batch's documents, ride only a found place's `register` question or a `placement` question
- * (issue #1563: a trip no document places is asked), the same trips on every option that places
- * the lines — but a trip dated only by card or bank rows, which each away place's option carries
- * to that place's city (decision record 0168) — on no day a recorded trip covers, and never on a
- * placed question, which no answer lands; a stop abroad within a week before a trip the run
- * writes is a segment of it, never a trip or an untied line of its own; and a travel home the run adds where profile.json stages none is named by a
- * `note` finding citing at least two distinct documents whose readings print its city, while a
- * staged home is never rewritten; on a run staged without `confirmed/`, a staged home an earlier
- * run read (`home_origin: "documents"`) is carried and named by that note again. Every message
- * names a key, an index or a rule, never a value.
+ * Beside them: found-place trips ride the answer's place, removed trips stay off the profile, a
+ * stop abroad within a week before a trip joins it, and a home the run adds is named by a note
+ * finding citing two documents printing its city. Every message names a key, an index or a rule,
+ * never a value.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -93,8 +45,9 @@ import {
   parseEffect,
 } from '../effects';
 import type { FoundPlaceTrip, TripSegmentInput } from '../effects';
-import { MAX_SEGMENTS, validateTripFacts, validateTripSegments } from '../trip-facts';
+import { MAX_SEGMENTS, stopLocality, validateTripFacts, validateTripSegments } from '../trip-facts';
 import type { TripFactsCode, TripSegmentProblem } from '../trip-facts';
+import { isLedgerCite } from '../write-shapes';
 import type { Problem } from './check_outputs';
 
 type Json = Record<string, unknown>;
@@ -118,6 +71,7 @@ export const TRIP_GATES = {
   answeredRewritten: 'trip_answered_rewritten',
   carriedOutsideRegister: 'trip_carried_off_register',
   carriedUnevenly: 'trip_carried_unevenly',
+  carriedLateStart: 'trip_carried_late_start',
   carriedPlaced: 'trip_carried_placed',
   businessUnrecommended: 'trip_business_unrecommended',
   itinerarySplit: 'trip_itinerary_split',
@@ -129,6 +83,9 @@ export const TRIP_GATES = {
   attachTargetMismatch: 'attach_target_mismatch',
   gap: 'trip_finding_gap',
   milesFinding: 'trip_miles_finding',
+  lodgingReceipt: 'trip_lodging_receipt',
+  lodgingCiteMismatch: 'trip_lodging_cite_mismatch',
+  fareAfterTrip: 'trip_fare_after_trip',
   home: 'travel_home',
 } as const;
 
@@ -332,7 +289,7 @@ function segmentSentence(name: string, found: TripSegmentProblem): string {
     case 'outside_year':
       return `${segment} has a day outside the tax year; a trip crossing the year's edge is recorded up to December 31 or from January 1`;
     case 'shared_day':
-      return `${name} has two segments sharing a day; a day belongs to one stop (a leg landing the day it leaves starts the next stop's segment, and the earlier one ends the day before)`;
+      return `${name} has two segments sharing a day that is not a hand-off; the only day two segments may share is one that ends one stop's segment and starts the next stop's (a leg landed that day), and they share no more than that one day`;
   }
 }
 
@@ -645,7 +602,6 @@ function suggestionProblems(
   return out;
 }
 
-/** The trips gates over a workspace; `answers` is the staged answers.json, as check_outputs read it. */
 export function tripGateProblems(
   workspace: string,
   answers: ReadonlyMap<string, StagedAnswer>,
@@ -1008,8 +964,8 @@ export function tripGateProblems(
         ),
       );
     }
-    // "Your only place in the trip's city": a stop's city holds exactly one staged place's
-    // address, and it is the trip's.
+    // "Your only place in the trip's city" (task 41.2): a stop's city holds exactly one staged
+    // place's address, and it is the trip's.
     if (trip['placed_by'] === 'city') {
       const sole = segments.some((segment) => {
         const stop = stopCityOf(segment.location);
@@ -1062,7 +1018,6 @@ export function tripGateProblems(
   );
   problems.push(...declaredDaysProblems(trips, origins, ledger, stagedSchedules, readingOf));
   problems.push(...attachTargetProblems(ledger, readingOf));
-  problems.push(...gapProblems(trips, origins, findings, stagedById, rebuild));
 
   // A confirmed found place's trips land under it, with exactly the segments it carried, in the
   // run that applies the confirmation: one whose staged profile does not carry the trip yet and
@@ -1070,25 +1025,44 @@ export function tripGateProblems(
   // asked back.
   const digestKeys = new Set(digestItems.flatMap((item) => strings(item['answer_keys'])));
   const stagedParsed = profileTripsOf(staged);
-  for (const [answerKey, stagedAnswer] of answers) {
+  // Each confirmed answer's place and the trips its option carries: the place the confirmed answer
+  // gives the found place's lines — its register option (once the click declared it, `ent_<id>`),
+  // or a staged place an `entity` option names.
+  const landings = [...answers].flatMap(([answerKey, stagedAnswer]) => {
     const effect = parseEffect(optionEffectOf(stagedAnswer));
-    if (effect === null || digestKeys.has(answerKey)) continue;
-    // The place the confirmed answer gives the found place's lines: its register option (once the
-    // click declared it, `ent_<id>`), or a staged place an `entity` option names.
+    if (effect === null || digestKeys.has(answerKey)) return [];
     let target: string | null = null;
     if (effect.kind === 'entity_register' && /^ent_\d+$/.test(effect.entityKey)) {
       target = effect.entityKey;
     } else if (effect.kind === 'ledger' && effect.to.type === 'entity') {
       target = effect.to.entityKey;
     }
-    const carriedTrips =
+    const carried =
       effect.kind === 'entity_register' || effect.kind === 'ledger' ? (effect.trips ?? []) : [];
-    if (target === null) continue;
+    // The earliest day the answer's lines book on: its stop's place, when stops answer apart.
+    const cited = new Set(stagedAnswer.cites);
+    const first =
+      [...ledger, ...digestItems]
+        .filter((item) => cited.has(str(item['id']) ?? ''))
+        .map((item) => str(item['date']) ?? '')
+        .filter((day) => day !== '')
+        .sort()[0] ?? null;
+    return target === null ? [] : [{ target, carried, first }];
+  });
+  for (const { target, carried: carriedTrips } of landings) {
     for (const carried of carriedTrips) {
       if (stagedParsed.some((trip) => sameSegments(trip.segments, carried.segments))) continue;
       if (removed.some((edit) => overlaps(edit.segments, carried.segments))) continue;
+      // Stops of one trip asked apart each carry the whole trip (step 4); answered to different
+      // places, the trip lands once, under the earliest stop's place (step 5).
+      const [earliest] = landings
+        .filter((landing) =>
+          landing.carried.some((trip) => sameSegments(trip.segments, carried.segments)),
+        )
+        .sort((left, right) => (left.first ?? '~').localeCompare(right.first ?? '~'));
+      const place = earliest?.target ?? target;
       const landed = parsed.some(
-        (trip) => trip.entity === target && sameSegments(trip.segments, carried.segments),
+        (trip) => trip.entity === place && sameSegments(trip.segments, carried.segments),
       );
       if (!landed) {
         problems.push(
@@ -1128,18 +1102,24 @@ export function tripGateProblems(
         ]
       : [],
   );
-  const onlyBusiness = onlyBusinessPointer(
-    staged,
-    notes,
-    [...ledger, ...digestItems],
-    placeAddresses,
-    {
-      texts: (source) => fieldTexts(readingOf(source), documentEntryOf(source)),
-      addresses: (source) =>
-        readingOf(source)?.addresses ??
-        readingAddressesOf(record(documentEntryOf(source)?.['fields'])?.['addresses']),
-    },
-  );
+  // The trips questions carry whole, for the lodging rule: one itinerary asked a stop at a time
+  // rides several questions. A finding may cite what any of them cites, or one of the trip's
+  // documents: a no-stay finding cites no ledger id, and gapProblems refuses a carried gap
+  // finding that cites nothing this set holds.
+  const carriedTrips: {
+    name: string;
+    segments: readonly TripSegmentInput[];
+    documents: string[];
+    cites: Set<string>;
+    noCost: string[];
+  }[] = [];
+  const allLines = [...ledger, ...digestItems];
+  const onlyBusiness = onlyBusinessPointer(staged, notes, allLines, placeAddresses, {
+    texts: (source) => fieldTexts(readingOf(source), documentEntryOf(source)),
+    addresses: (source) =>
+      readingOf(source)?.addresses ??
+      readingAddressesOf(record(documentEntryOf(source)?.['fields'])?.['addresses']),
+  });
   for (const [questionIndex, question] of records(
     loadJson(join(out, 'questions.json')),
   ).entries()) {
@@ -1167,6 +1147,7 @@ export function tripGateProblems(
       (key !== null && TRIP_CARRIER_KEY.test(key)) ||
       (key !== null && stagedOpenKeys.has(key) && placing.length > 0);
     const carriedHere = placing.find((option) => option.trips.length > 0)?.trips ?? [];
+    const questionCites = strings(question['cites']);
     for (const [tripIndex, carried] of carriedHere.entries()) {
       ownTrips.push({
         name: `questions.json item ${String(questionIndex)} carried trip ${String(tripIndex)}`,
@@ -1175,6 +1156,10 @@ export function tripGateProblems(
       });
     }
     if (carriedHere.length > 0) {
+      problems.push(
+        ...fareAfterTripProblems(questionIndex, questionCites, carriedHere, allLines, docTypeOf),
+        ...carriedLateStartProblems(questionIndex, questionCites, placing, allLines, docTypeOf),
+      );
       const [first] = placing;
       const even = placing.every(
         (option) =>
@@ -1189,6 +1174,27 @@ export function tripGateProblems(
         trip.documents.every((source) => docTypeOf(source) === 'card_or_bank_export'),
       );
       const byPlace = carriedByPlace(placing, placeAddresses, home);
+      // A stay carried by place may be at the person's own rental: no folio is owed for it.
+      if (even && !cityless) {
+        for (const [tripIndex, carried] of carriedHere.entries()) {
+          const same = carriedTrips.find((trip) => sameSegments(trip.segments, carried.segments));
+          if (same === undefined) {
+            carriedTrips.push({
+              name: `questions.json item ${String(questionIndex)} carried trip ${String(tripIndex)}`,
+              segments: carried.segments,
+              documents: [...carried.documents],
+              cites: new Set([...questionCites, ...carried.documents]),
+              noCost: [],
+            });
+            continue;
+          }
+          for (const cite of questionCites) same.cites.add(cite);
+          for (const document of carried.documents) {
+            if (!same.documents.includes(document)) same.documents.push(document);
+            same.cites.add(document);
+          }
+        }
+      }
       if (cityless ? !byPlace : !even && !byPlace) {
         problems.push(
           problem(
@@ -1303,8 +1309,167 @@ export function tripGateProblems(
       });
     problems.push(...itineraryProblems(ownTrips, ledger, listed, homeBetween));
   }
+  const carriedCites = new Set(carriedTrips.flatMap((trip) => [...trip.cites]));
+  problems.push(...gapProblems(trips, origins, findings, stagedById, rebuild, carriedCites));
+  const staysOf = (source: string): readonly FolioStay[] => {
+    const reading = readingOf(source);
+    if (reading !== null) return reading.stays;
+    const entry = documentEntryOf(source);
+    return entry?.['doc_type'] === 'hotel_folio' ? foliosStays([entry['fields']]) : [];
+  };
+  const recordedTrips: LodgingTrip[] = trips.flatMap((trip, index) => {
+    const key = str(trip['key']);
+    return (origins[index] === 'recorded' || origins[index] === 'found') && key !== null
+      ? [
+          {
+            name: `profile.resolved.json trip entry ${String(index)}`,
+            segments: segmentsOf(trip),
+            documents: strings(trip['documents']),
+            cites: new Set([`trip:${key}`]),
+            noCost: strings(trip['no_cost']),
+          },
+        ]
+      : [];
+  });
+  const folioDaysOf = (source: string): ReadonlySet<string> =>
+    docTypeOf(source) === 'hotel_folio' ? printedDays([source], documents, ledger) : new Set();
+  // A card or bank travel line the trip names or its question cites, dated inside the stop.
+  // A charge the finding cites may be earlier (a rate paid before arrival); this bound stays,
+  // or a prepaid row alone would demand the finding.
+  const cardChargedOn = (trip: LodgingTrip, segment: TripSegmentInput): boolean =>
+    allLines.some((item) => {
+      const date = str(item['date']);
+      const source = str(item['source_file']);
+      return (
+        date !== null &&
+        source !== null &&
+        segment.start <= date &&
+        date <= segment.end &&
+        isTravelItem(item) &&
+        docTypeOf(source) === 'card_or_bank_export' &&
+        tripLine(trip, item)
+      );
+    });
+  problems.push(
+    ...lodgingReceiptProblems(
+      [...recordedTrips, ...carriedTrips],
+      findings,
+      staysOf,
+      folioDaysOf,
+      cardChargedOn,
+      allLines,
+      docTypeOf,
+      taxYear,
+    ),
+  );
   problems.push(...homeProblems(staged, resolved, findings, documents, inBatch, rebuild));
   return problems;
+}
+
+/** Whether a ledger item is a meal or a travel line of its schedule (`TRIP_TRAVEL_LINES`). */
+function isTravelItem(item: Json): boolean {
+  const schedule = str(item['schedule']);
+  const line = str(item['line']);
+  return (
+    item['meal'] === true ||
+    (schedule !== null && line !== null && (TRIP_TRAVEL_LINES[schedule] ?? []).includes(line))
+  );
+}
+
+/**
+ * A fare or ride the books agent judges carried the person on a trip is cited on that trip's
+ * question (decision record 0180: the model reads which trip a card row's airline or ride
+ * belongs to). Code holds the anchor it can check: a travel line booked from a card or bank row
+ * that the question cites, untied to any trip, is dated no later than the trip's last day.
+ */
+function fareAfterTripProblems(
+  questionIndex: number,
+  cites: readonly string[],
+  carried: readonly FoundPlaceTrip[],
+  lines: readonly Json[],
+  docTypeOf: (source: string) => string | null,
+): Problem[] {
+  const ends = carried.flatMap((trip) => trip.segments.map((segment) => segment.end)).sort();
+  const last = ends.at(-1);
+  if (last === undefined) return [];
+  const cited = new Set(cites);
+  const late = lines.some((item) => {
+    const id = str(item['id']);
+    const date = str(item['date']);
+    const source = str(item['source_file']);
+    return (
+      id !== null &&
+      cited.has(id) &&
+      isTravelItem(item) &&
+      str(item['trip']) === null &&
+      date !== null &&
+      date > last &&
+      source !== null &&
+      docTypeOf(source) === 'card_or_bank_export'
+    );
+  });
+  return late
+    ? [
+        problem(
+          `${TRIP_GATES.fareAfterTrip}: questions.json item ${String(questionIndex)} carries a trip and cites a card or bank row's travel line dated after the trip's last day; cite a fare or ride on a trip's question only when it is dated before or inside that trip (reference/steps/4-ask.md)`,
+        ),
+      ]
+    : [];
+}
+
+/**
+ * A stay the rows alone date starts on their first day (reference/steps/4-ask.md, issue #2057): a
+ * carried trip whose documents are all card or bank exports has no document to date it, so the
+ * travel rows the question cites are the group that dates it, and a trip starting after the
+ * earliest such row leaves the stay's first day off it. Every option that places the lines
+ * carries its own copy of the stay, so the scan reads each option's trips, not the first
+ * option's alone: a cited row dated before one option's earliest day refuses the question even
+ * where the options disagree. Pairs with `fareAfterTripProblems`'s last day: a cited no-city row
+ * sits inside the trip's days at both ends.
+ */
+function carriedLateStartProblems(
+  questionIndex: number,
+  cites: readonly string[],
+  placing: readonly PlacingOption[],
+  lines: readonly Json[],
+  docTypeOf: (source: string) => string | null,
+): Problem[] {
+  const firsts = placing
+    .filter((option) => option.trips.length > 0)
+    .filter((option) =>
+      option.trips.every((trip) =>
+        trip.documents.every((source) => docTypeOf(source) === 'card_or_bank_export'),
+      ),
+    )
+    .map(
+      (option) =>
+        option.trips.flatMap((trip) => trip.segments.map((segment) => segment.start)).sort()[0],
+    )
+    .filter((start): start is string => start !== undefined);
+  if (firsts.length === 0) return [];
+  const cited = new Set(cites);
+  const lateStart = lines.some((item) => {
+    const id = str(item['id']);
+    const date = str(item['date']);
+    const source = str(item['source_file']);
+    return (
+      id !== null &&
+      cited.has(id) &&
+      isTravelItem(item) &&
+      str(item['trip']) === null &&
+      date !== null &&
+      firsts.some((first) => date < first) &&
+      source !== null &&
+      docTypeOf(source) === 'card_or_bank_export'
+    );
+  });
+  return lateStart
+    ? [
+        problem(
+          `${TRIP_GATES.carriedLateStart}: questions.json item ${String(questionIndex)} carries a trip dated only by card or bank rows and cites a travel line dated before the trip's first day; a stay the rows date is one segment from their first day to its last (reference/steps/4-ask.md)`,
+        ),
+      ]
+    : [];
 }
 
 /**
@@ -1417,7 +1582,6 @@ interface PlacingOption {
   readonly pointer: unknown;
 }
 
-/** A trip this run writes: one it records, or one a question's placing options carry. */
 interface OwnTrip {
   readonly name: string;
   readonly segments: readonly TripSegmentInput[];
@@ -1537,11 +1701,7 @@ function itineraryProblems(
     const date = str(item['date']);
     const source = str(item['source_file']);
     const currency = str(item['currency']);
-    const schedule = str(item['schedule']);
-    const line = str(item['line']);
-    const travel =
-      item['meal'] === true ||
-      (schedule !== null && line !== null && (TRIP_TRAVEL_LINES[schedule] ?? []).includes(line));
+    const travel = isTravelItem(item);
     if (
       date === null ||
       source === null ||
@@ -1579,6 +1739,8 @@ interface StagedReading {
   /** The event names its pages' readings write (`other.event`). */
   readonly events: readonly string[];
   readonly addresses: readonly ReadingAddress[];
+  /** The nights a hotel folio's pages print, arrival to departure; none for another document. */
+  readonly stays: readonly FolioStay[];
   /** The trip or booked line the person attached this document to as its receipt (task 37.26,
    *  issue #1402): a code-built top-level `attach_to` key, never the model's. */
   readonly attachTo: { readonly type: 'trip' | 'line'; readonly key: string } | null;
@@ -1625,13 +1787,37 @@ function stagedReadingOf(workspace: string, document: string): StagedReading | n
     fieldValues(printedFieldsOf(fields), values);
     addresses.push(...readingAddressesOf(fields?.['addresses']));
   }
+  const docType = str(read?.['doc_type']);
   return {
-    docType: str(read?.['doc_type']),
+    docType,
     values,
     events: eventsOf(pages.map((page) => page['fields'])),
     addresses,
+    stays: docType === 'hotel_folio' ? foliosStays(pages.map((page) => page['fields'])) : [],
     attachTo: attachToOf(reading),
   };
+}
+
+/** One folio's printed stay: the nights from `arrival` up to, not including, `departure`. */
+interface FolioStay {
+  readonly arrival: string;
+  readonly departure: string;
+}
+
+/** The stays `fields.other.arrival` and `departure` print, each a valid day pair in order. */
+function foliosStays(fieldsList: readonly unknown[]): FolioStay[] {
+  return fieldsList.flatMap((fields) => {
+    const other = record(record(fields)?.['other']);
+    const arrival = str(other?.['arrival']);
+    const departure = str(other?.['departure']);
+    return arrival !== null &&
+      departure !== null &&
+      isValidDay(arrival) &&
+      isValidDay(departure) &&
+      arrival < departure
+      ? [{ arrival, departure }]
+      : [];
+  });
 }
 
 /**
@@ -1797,9 +1983,9 @@ function attachTargetProblems(
 }
 
 /**
- * A trip's missing-receipt findings (task 37.8): a `missing_receipt` finding citing `trip:<key>`
- * carries one closed `gap` word (`TRIP_GAP_WORDS`), never one a cited trip's `no_cost` lists, and
- * no other finding carries `gap`. `mileage` is the finding of a drive whose miles are not stated:
+ * A trip's missing-receipt findings (task 37.8): a `missing_receipt` finding citing `trip:<key>`,
+ * or what a question carrying a trip cites, carries one closed `gap` word (`TRIP_GAP_WORDS`), never
+ * one a cited trip's `no_cost` lists, and no other finding carries `gap`. `mileage` is the finding of a drive whose miles are not stated:
  * one per trip, none once its miles are stated. A drive by own car with no miles stated is listed
  * by one in the run its gap findings are written by: every trip on a run staged without confirmed/,
  * else a trip the person's answer adds, or a staged trip their `trip_edit` answer makes such a drive
@@ -1811,6 +1997,7 @@ function gapProblems(
   findings: readonly Json[],
   stagedById: ReadonlyMap<string, Json>,
   rebuild: boolean,
+  carriedCites: ReadonlySet<string>,
 ): Problem[] {
   const byKey = new Map(
     trips.flatMap((trip) => {
@@ -1826,6 +2013,18 @@ function gapProblems(
       .filter((cite) => cite.startsWith('trip:'))
       .map((cite) => cite.slice('trip:'.length));
     const gap = finding['gap'];
+    // A trip a question carries has no key yet: its finding cites what the question cites.
+    const aboutCarried =
+      finding['kind'] === 'missing_receipt' &&
+      tripKeys.length === 0 &&
+      strings(finding['cites']).some((cite) => carriedCites.has(cite));
+    if (
+      aboutCarried &&
+      typeof gap === 'string' &&
+      (TRIP_GAP_WORDS as readonly string[]).includes(gap)
+    ) {
+      continue;
+    }
     if (finding['kind'] !== 'missing_receipt' || tripKeys.length === 0) {
       if (gap !== undefined && gap !== null) {
         problems.push(
@@ -1888,6 +2087,180 @@ function gapProblems(
         `${TRIP_GATES.milesFinding}: profile.resolved.json trip entry ${String(index)} is a drive by own car whose miles are not stated; write one missing_receipt finding citing trip:<its key> with gap mileage, saying the miles for the drive of its days are not stated`,
       ),
     );
+  }
+  return problems;
+}
+
+/** The no-stay form's sentence, the anchor beside the charge line (decision record 0196). */
+const LODGING_NO_STAY = 'no card or bank row charges the stay';
+
+/** A trip whose nights the lodging rule reads: one the run records, or one a question carries. */
+interface LodgingTrip {
+  /** The trip as a problem names it: an entry or a question index, never a value. */
+  readonly name: string;
+  readonly segments: readonly TripSegmentInput[];
+  readonly documents: readonly string[];
+  /** What a finding about it may cite: `trip:<key>` for a trip the profile records; for a trip a
+   *  question carries, what that question cites and the trip's documents. */
+  readonly cites: ReadonlySet<string>;
+  /** The profile trip's `no_cost`. Empty on a trip a question only carries. */
+  readonly noCost: readonly string[];
+}
+
+/** Whether a line is one the trip carries: printed by its documents, or cited by the question that
+ *  carries it. */
+function tripLine(trip: LodgingTrip, item: Json): boolean {
+  const id = str(item['id']);
+  const source = str(item['source_file']);
+  return (
+    (source !== null && trip.documents.some((document) => sameDocument(document, source))) ||
+    (id !== null && trip.cites.has(id))
+  );
+}
+
+/**
+ * A stop with a night no folio covers takes a lodging finding naming its city and first night.
+ * Where a card or bank line falls inside the stop and the trip's `no_cost` does not list lodging,
+ * that finding is the charge form or the no-stay form; `gapProblems` already refuses the finding
+ * when `no_cost` lists lodging, so the demand stands down there or the run can pass neither.
+ * A stop the demand does not fire for keeps a plain finding. Either way a cited ledger id is a
+ * card or bank non-meal travel line of the trip dated no later than the stop's last day. The
+ * sentence is not the whole message: the finding also names the city and the first night, so the
+ * check is the words, not equality. Where the demand fires, a finding whose message names a
+ * charge candidate's vendor must cite a line that prints a vendor the message names too (or prints
+ * none): a message naming the hotel cannot cite the fare. A count of charge lines is not checked:
+ * a hotel and a ride can both pass, and refusing the finding would drop a right cite.
+ */
+function lodgingReceiptProblems(
+  lodgingTrips: readonly LodgingTrip[],
+  findings: readonly Json[],
+  staysOf: (source: string) => readonly FolioStay[],
+  folioDaysOf: (source: string) => ReadonlySet<string>,
+  cardChargedOn: (trip: LodgingTrip, segment: TripSegmentInput) => boolean,
+  lines: readonly Json[],
+  docTypeOf: (source: string) => string | null,
+  taxYear: number | null,
+): Problem[] {
+  const lodging = findings.filter(
+    (finding) => finding['kind'] === 'missing_receipt' && finding['gap'] === 'lodging',
+  );
+  const lineById = new Map<string, Json>();
+  for (const item of lines) {
+    const id = str(item['id']);
+    if (id !== null) lineById.set(id, item);
+  }
+  const foldedVendor = (item: Json | undefined): string | null => {
+    const vendor = item === undefined ? null : str(item['vendor']);
+    if (vendor === null) return null;
+    const folded = verbatimFold(vendor);
+    return folded === '' ? null : folded;
+  };
+  const messageOf = (finding: Json): string => str(finding['message']) ?? '';
+  const ledgerCitesOf = (finding: Json): string[] =>
+    strings(finding['cites']).filter((cite) => isLedgerCite(cite));
+  const namesStop = (finding: Json, trip: LodgingTrip, segment: TripSegmentInput): boolean => {
+    const message = messageOf(finding);
+    return (
+      message.includes(segment.start) &&
+      printsCityName(message, stopLocality(segment.location)) &&
+      strings(finding['cites']).some((cite) => trip.cites.has(cite))
+    );
+  };
+  // Dated no later than the stop's last day, not inside it: a rate paid before arrival is a
+  // charge. The demand's trigger still requires a line inside the stop.
+  const chargeCite = (trip: LodgingTrip, segment: TripSegmentInput, id: string): boolean => {
+    const item = lineById.get(id);
+    if (item === undefined) return false;
+    const date = str(item['date']);
+    const source = str(item['source_file']);
+    if (date === null || source === null || date > segment.end) return false;
+    if (item['meal'] === true || !isTravelItem(item)) return false;
+    if (docTypeOf(source) !== 'card_or_bank_export') return false;
+    return tripLine(trip, item);
+  };
+  const chargeForm = (finding: Json, trip: LodgingTrip, segment: TripSegmentInput): boolean => {
+    const ledgers = ledgerCitesOf(finding);
+    return (
+      ledgers.length > 0 &&
+      !messageOf(finding).includes(LODGING_NO_STAY) &&
+      ledgers.every((id) => chargeCite(trip, segment, id))
+    );
+  };
+  const noStayForm = (finding: Json): boolean =>
+    messageOf(finding).includes(LODGING_NO_STAY) && ledgerCitesOf(finding).length === 0;
+  const problems: Problem[] = [];
+  for (const trip of lodgingTrips) {
+    // Segments the shared rules refuse are reported there; their nights are no stay yet.
+    if (validateTripSegments(trip.segments, taxYear).length > 0) continue;
+    // gapProblems already refuses a lodging finding here, so demanding one leaves the run no way through.
+    if (trip.noCost.includes('lodging')) continue;
+    const stays = trip.documents.flatMap((source) => staysOf(source));
+    const covered = (day: string): boolean =>
+      stays.some((stay) => stay.arrival <= day && day < stay.departure);
+    for (const [index, segment] of trip.segments.entries()) {
+      const nights: string[] = [];
+      for (let night = dayOrdinal(segment.start); night < dayOrdinal(segment.end); night += 1) {
+        nights.push(ordinalToDay(night));
+      }
+      // A folio that prints no stay still covers the stop it is dated in.
+      const dated = trip.documents.some(
+        (source) =>
+          staysOf(source).length === 0 &&
+          [...folioDaysOf(source)].some((day) => segment.start <= day && day <= segment.end),
+      );
+      const uncovered = !(dated || nights.length === 0 || nights.every(covered));
+      const naming = lodging.filter((finding) => namesStop(finding, trip, segment));
+      const demanded = uncovered && cardChargedOn(trip, segment);
+      // The stop's charge candidates: what the message may name as its charge (issue #2138).
+      const candidates = new Set<string>();
+      for (const item of lines) {
+        const id = str(item['id']);
+        if (id === null || !chargeCite(trip, segment, id)) continue;
+        const vendor = foldedVendor(item);
+        if (vendor !== null) candidates.add(vendor);
+      }
+      const namedVendors = (finding: Json): ReadonlySet<string> => {
+        const message = verbatimFold(messageOf(finding));
+        return new Set([...candidates].filter((vendor) => message.includes(vendor)));
+      };
+      const citesNameTheVendors = (finding: Json): boolean => {
+        const named = namedVendors(finding);
+        // Naming no candidate vendor keeps the model's choice: the gate cannot tell a hotel from
+        // a fare, the limit the founder ratified on #2072 (0196).
+        return (
+          named.size === 0 ||
+          ledgerCitesOf(finding).every((id) => {
+            const vendor = foldedVendor(lineById.get(id));
+            return vendor === null || named.has(vendor);
+          })
+        );
+      };
+      // Checked only where the demand fires: the disagreement is about the demanded stop's charge.
+      const mismatched = demanded && naming.some((finding) => !citesNameTheVendors(finding));
+      const answered =
+        !demanded ||
+        naming.some((finding) => chargeForm(finding, trip, segment) || noStayForm(finding));
+      const anchorHolds = naming.every((finding) =>
+        ledgerCitesOf(finding).every((id) => chargeCite(trip, segment, id)),
+      );
+      if (answered && anchorHolds && !mismatched) continue;
+      const where = `${trip.name} segment ${String(index)}`;
+      if (mismatched) {
+        problems.push(
+          problem(
+            `${TRIP_GATES.lodgingCiteMismatch}: ${where} is named by a lodging finding whose message names a vendor of a card or bank non-meal travel line of the trip dated no later than the stop's last day while its cited line prints a different vendor (or none the message names); cite the card or bank line that vendor prints, name the vendor of the line you cite, or cite no ledger id and say exactly "${LODGING_NO_STAY}" (reference/steps/7-findings.md)`,
+          ),
+        );
+        continue;
+      }
+      problems.push(
+        problem(
+          demanded && !answered
+            ? `${TRIP_GATES.lodgingReceipt}: ${where} has a night no hotel folio covers and a card or bank line of the stop; write one missing_receipt finding with gap lodging naming the stay's city and its first night as YYYY-MM-DD that either cites the one card or bank line that charges the stay (a non-meal travel line of the trip dated no later than the stop's last day, and not "${LODGING_NO_STAY}") or cites no ledger id and says exactly "${LODGING_NO_STAY}". Any other lodging finding's ledger cite is that same line. A recorded trip's finding also cites trip:<its key>; a carried trip's cites what its question cites or one of its documents (reference/steps/7-findings.md)`
+            : `${TRIP_GATES.lodgingReceipt}: ${where} is named by a lodging finding citing a ledger id that is not a card or bank non-meal travel line of the trip dated no later than the stop's last day (reference/steps/7-findings.md)`,
+        ),
+      );
+    }
   }
   return problems;
 }
