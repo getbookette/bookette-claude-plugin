@@ -1,6 +1,6 @@
 ---
 name: bookette
-description: Bookette keeps Schedule C and E books for 1099 workers, landlords and short-term rental hosts. Use when the person asks to do my books, process my receipts, review my books, look at their tax folder, sort out a 1099, a K-1, a payout statement, bank or card statements or a rental property's paperwork, get Schedule C or Schedule E books ready for their accountant, or mentions bookette. Drives one tax-year folder through the bookette MCP tools. Not for preparing or filing a tax return.
+description: Bookette keeps Schedule C and E books for freelancers and contractors, landlords and short-term rental hosts. Use when the person asks to do my books, process my receipts, review my books, look at their tax folder, sort out a 1099, a K-1, a payout statement, bank or card statements or a rental property's paperwork, get Schedule C or Schedule E books ready for their accountant, or mentions bookette. Drives one tax-year folder through the bookette MCP tools. Not for preparing or filing a tax return.
 ---
 
 # Bookette
@@ -21,7 +21,7 @@ In a Bookette folder (or any folder inside one) this plugin's hook checks every 
 
 - the bookette tools, this skill, your task list, and asking the person;
 - Read, and Grep with an explicit path, only under the staged `runDir` and the books skill's `SKILL.md`, `reference/` and `rules/` inside `skillDir` (never its `dist/` or `src/`, and nothing else in the folder, the repository or the disk);
-- Write and Edit only under `runDir/out/`, and never under `runDir/out/web_pages/`;
+- Write and Edit only under `runDir/out/`;
 - Bash only `commands.start` and `commands.build` as given, `node <skillDir>/dist/scripts/pipeline.js digest <runDir> --id|--amount|--doc <value>`, `read_sheet.js` on a `runDir/inbox/` file, `fx.js`, `pdftotext -layout <runDir/inbox/file> -` and `ls`, each one plain command with no pipes, redirections, `cd` or `&&`.
 
 WebFetch and WebSearch are refused with the rest: the books skill fetches nothing.

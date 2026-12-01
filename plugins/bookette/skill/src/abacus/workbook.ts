@@ -14,6 +14,7 @@
  * passes the policy-phrase scan, a name copied as printed and a file path only the display gate
  * (0011 items 4 and 7). A hit is replaced by a fixed placeholder, never echoed.
  */
+import { personalPropertyWords } from '../capital-costs';
 import { missingKindsItemText } from '../upload-kinds';
 import type { UploadKind } from '../upload-kinds';
 
@@ -901,7 +902,7 @@ function comparisonBlocks(
             textCell(d.asset),
             fixed(
               d.personal_property === true
-                ? 'not booked: personal property'
+                ? `not booked: ${personalPropertyWords(text(d['class']))}`
                 : 'not computed: no rule for its class',
             ),
             ...(anyScaled ? [null] : []),

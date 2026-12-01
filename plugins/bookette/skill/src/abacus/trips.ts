@@ -2,20 +2,16 @@
  * Trips: each trip's meals both ways, the actual meal lines and the M&IE per diem, each at the
  * rules file's limit, with no winner chosen and no difference computed. The per-diem rate comes
  * from the rules file's windows - the location's own, else the country's Other row, else the
- * world catch-all, each day's step naming a fallback tier - or from a recorded web value the
- * rules file does not carry. A trip whose segments cover one calendar day has no M&IE side (the
+ * world catch-all, each day's step naming a fallback tier - and a location none of them rates is a
+ * missing rate. A trip whose segments cover one calendar day has no M&IE side (the
  * rules file's `same_day_note`): its row carries `per_diem_applies: false` and null per-diem
  * figures, and its actual meals are shown as for any trip.
  */
 import { dayOrdinal, ordinalToDay } from '../dates';
 import { addCents, fmtCents, parseDec, percentOfCents, toCents } from '../money';
-import { foldValueKey, parsePeriod, periodCovers } from '../web_values';
 import { asArray, asObject, idList, strOrNull, text, type Json } from './values';
 
 type Rate = { mie: string; first_last_day: string };
-type Cited = { key: string; value: string; url: string };
-type WebRate =
-  { kind: 'rate'; rate: Rate; source: { key: string; url: string } } | { kind: 'partial' } | null;
 
 /**
  * The state suffixes the GSA standard CONUS rate serves: the 48 states plus
@@ -115,7 +111,7 @@ type RateTier = 'locality' | 'standard' | 'country_other' | 'world';
  * `oconus_mie` only, the country's `Other` row (matched on the location's country suffix, the
  * rate DSSR 925 publishes for any location not listed under a country) and the world catch-all
  * (Other Foreign Localities, the State table's own row for a location under no listed country).
- * Unresolved otherwise, so the recorded-web-value arm stays reachable. A location with no
+ * Unresolved otherwise. A location with no
  * suffix names no state or country, so it resolves nothing and its trip reports the missing
  * rate. A day no window covers resolves nothing.
  */
@@ -178,8 +174,7 @@ function findRate(
     // The catch-all serves a country the table lists no Other row for - a location under no
     // listed country. A listed country whose Other row does not cover the day (an edition
     // not yet effective, or past its last window) resolves nothing: that day stays the
-    // missing rate it was before these tables, or a recorded web value's to rate, and is
-    // never floored under a country that carries its own rate.
+    // missing rate it was before these tables, and is never floored under a country that carries its own rate.
     const countryOfOther = (location.split(',')[1] ?? '').trim().toLowerCase();
     const allLocations = (Array.isArray(perDiem.oconus_mie) ? perDiem.oconus_mie : []).flatMap(
       (window) => Object.keys(asObject(asObject(window).locations)),
@@ -202,121 +197,9 @@ function findRate(
   return null;
 }
 
-/**
- * The web-value arm of per-diem resolution, one resolver per build. The run's own records come
- * first in the search order, so an out entry armed by an answer takes effect, silence (no out
- * entry) reuses the confirmed citation, and an identical re-emission is a no-op. A key the rules
- * file already carries is ignored here - rules data wins, and check_outputs rejects such an entry
- * instead.
- *
- * One location's rate object is assembled from its two recorded entries; a partial pair is never
- * completed by guessing the first/last-day fraction. A key addresses the rules data's own
- * address, with the location named by its full string or by its first comma part ("Taipei" for
- * "Taipei, Taiwan", the key SKILL.md rule 8 shows), matched case-insensitively. Unlike the rules
- * arm, the short key carries no suffix; it is the skill's documented key and stays until that
- * contract changes.
- */
-function webRateResolver(
-  outValues: readonly Json[],
-  confirmedValues: readonly Json[],
-  rulesCovered: (key: string) => boolean,
-  warnings: string[],
-): (location: string, tripStart: string, tripEnd: string) => WebRate {
-  const webRates = new Map<string, WebRate>();
-  return (location, tripStart, tripEnd) => {
-    const cacheKey = `${location}\u0000${tripStart}\u0000${tripEnd}`;
-    const cached = webRates.get(cacheKey);
-    if (cached !== undefined) return cached;
-    const base = foldValueKey(location.trim());
-    const short = foldValueKey((location.split(',')[0] ?? '').trim());
-    const candidates = short === '' || short === base ? [base] : [base, short];
-    let resolved: WebRate = null;
-    for (const groupName of ['conus_mie', 'oconus_mie']) {
-      for (const city of candidates) {
-        // One field's usable entries from one source file, in search order.
-        // A value that is not a decimal parseDec accepts is never computed
-        // from; check_outputs reports the entry as schema and the rate stays
-        // unresolved.
-        const matchIn = (list: readonly Json[], field: string): Cited | null => {
-          const address = `per_diem.${groupName}.locations.${city}.${field}`;
-          for (const raw of list) {
-            const key = strOrNull(raw.key);
-            if (key === null || foldValueKey(key) !== address) continue;
-            if (rulesCovered(key)) continue;
-            const period = parsePeriod(raw.effective_period);
-            // The recorded period must cover the trip's whole span; a rate
-            // that lets any day of the trip expire is unresolved for it,
-            // never partially applied.
-            if (
-              period === null ||
-              !periodCovers(period, tripStart) ||
-              !periodCovers(period, tripEnd)
-            )
-              continue;
-            const value = strOrNull(raw.value);
-            const url = strOrNull(raw.url);
-            if (value === null || url === null || !/^[+-]?\d+(\.\d+)?$/.test(value)) continue;
-            try {
-              parseDec(value);
-            } catch {
-              continue;
-            }
-            return { key, value, url };
-          }
-          return null;
-        };
-        const outMie = matchIn(outValues, 'mie');
-        const confirmedMie = outMie === null ? matchIn(confirmedValues, 'mie') : null;
-        const mie = outMie ?? confirmedMie;
-        if (mie === null) continue;
-        const outFirstLast = matchIn(outValues, 'first_last_day');
-        const confirmedFirstLast =
-          outFirstLast === null ? matchIn(confirmedValues, 'first_last_day') : null;
-        const firstLast = outFirstLast ?? confirmedFirstLast;
-        if (firstLast === null) {
-          resolved = { kind: 'partial' };
-          break;
-        }
-        // The pair prefers one source file - out with out, confirmed with
-        // confirmed - so the citation names one page. A pair no file carries
-        // whole still computes, with a warning naming both keys and urls.
-        let miePick = mie;
-        let firstLastPick = firstLast;
-        if (
-          confirmedMie !== null &&
-          confirmedFirstLast !== null &&
-          (outMie === null || outFirstLast === null)
-        ) {
-          miePick = confirmedMie;
-          firstLastPick = confirmedFirstLast;
-        }
-        resolved = {
-          kind: 'rate',
-          rate: { mie: miePick.value, first_last_day: firstLastPick.value },
-          source: { key: miePick.key, url: miePick.url },
-        };
-        if (miePick.url !== firstLastPick.url) {
-          warnings.push(
-            `${location}: the mie and first_last_day web values come from different sources (${miePick.key} ${miePick.url}; ${firstLastPick.key} ${firstLastPick.url})`,
-          );
-        }
-        break;
-      }
-      if (resolved !== null) break;
-    }
-    webRates.set(cacheKey, resolved);
-    return resolved;
-  };
-}
-
 export interface TripInputs {
   readonly trips: ReadonlyMap<string, Json>;
   readonly perDiem: Json;
-  /** out/web_values.json's entries, then confirmed/web_values.json's, in search order. */
-  readonly outValues: readonly Json[];
-  readonly confirmedValues: readonly Json[];
-  /** Whether the staged rules data already carries a web value's key. */
-  readonly rulesCovered: (key: string) => boolean;
   /** The ledger's meal ids by trip key (`_no_trip` for a meal on no trip) and their USD cents. */
   readonly mealsByTrip: ReadonlyMap<string, readonly string[]>;
   readonly usdByMeal: ReadonlyMap<string, bigint>;
@@ -329,12 +212,6 @@ const TRIP_NOTE =
 export function tripComparisons(inputs: TripInputs): { rows: Json[]; warnings: string[] } {
   const { trips, perDiem, mealsByTrip, usdByMeal } = inputs;
   const warnings: string[] = [];
-  const webRate = webRateResolver(
-    inputs.outValues,
-    inputs.confirmedValues,
-    inputs.rulesCovered,
-    warnings,
-  );
   const limit = parseDec(text(perDiem.meal_limit_pct ?? '50'));
   const rows: Json[] = [];
   for (const [tripKey, trip] of trips) {
@@ -400,20 +277,10 @@ export function tripComparisons(inputs: TripInputs): { rows: Json[]; warnings: s
     let perDiemTotal = 0n;
     const missing = new Set<string>();
     const steps: string[] = [];
-    // A web value's effective period must cover the trip's whole span, so the
-    // earliest segment start through the latest segment end is what resolution
-    // checks against; a rate that expires mid-trip is unresolved for the trip.
-    const firstDay = days[0];
-    const lastDay = days[days.length - 1];
-    const tripStart = firstDay === undefined ? '' : ordinalToDay(firstDay.ordinal);
-    const tripEnd = lastDay === undefined ? '' : ordinalToDay(lastDay.ordinal);
-    let tripSource: { key: string; url: string } | null = null;
-    const partialWarned = new Set<string>();
     for (const [index, { ordinal, location }] of days.entries()) {
       const day = ordinalToDay(ordinal);
       const resolved = findRate(perDiem, location, day);
-      // A fallback tier is visible where it priced; a post, standard or recorded-web rate names
-      // no tier.
+      // A fallback tier is visible where it priced; a post or standard rate names no tier.
       const tier =
         resolved === null
           ? ''
@@ -422,28 +289,12 @@ export function tripComparisons(inputs: TripInputs): { rows: Json[]; warnings: s
             : resolved.tier === 'world'
               ? ' (world catch-all rate)'
               : '';
-      let rate: Rate | null = resolved === null ? null : resolved.rate;
-      if (rate === null) {
-        const web = tripStart === '' ? null : webRate(location, tripStart, tripEnd);
-        if (web === null) {
-          missing.add(location);
-          steps.push(`${day} ${location}: no rate in rules data`);
-          continue;
-        }
-        if (web.kind === 'partial') {
-          missing.add(location);
-          steps.push(`${day} ${location}: no rate in rules data`);
-          if (!partialWarned.has(location)) {
-            partialWarned.add(location);
-            warnings.push(
-              `${location}: a recorded web value carries one field of the rate but not the other; no rate applied`,
-            );
-          }
-          continue;
-        }
-        rate = web.rate;
-        if (tripSource === null) tripSource = web.source;
+      if (resolved === null) {
+        missing.add(location);
+        steps.push(`${day} ${location}: no rate in rules data`);
+        continue;
       }
+      const { rate } = resolved;
       const firstOrLast = index === 0 || index === days.length - 1;
       const value = parseDec(text(firstOrLast ? rate.first_last_day : rate.mie));
       perDiemTotal = addCents(perDiemTotal, toCents(value));
@@ -477,7 +328,6 @@ export function tripComparisons(inputs: TripInputs): { rows: Json[]; warnings: s
       meal_items: mealIds,
       per_diem_steps: steps,
     };
-    if (tripSource !== null) report.per_diem_source = tripSource;
     report.note = TRIP_NOTE;
     rows.push(report);
   }

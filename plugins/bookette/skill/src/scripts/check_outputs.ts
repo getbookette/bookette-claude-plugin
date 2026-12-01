@@ -11,9 +11,7 @@
  *    `entity_register` option is one the confirmation's applier would accept (0123, #907 part B).
  * 4. `invariant`: incremental additions sort past the digest's highest id; every change names a
  *    digest id, carries its baseline, and is armed by an answer or a batch document - never, for
- *    a vendor, date or amount, the line's own re-read (`reread_is_a_finding`, #984); web values
- *    apply where the rules do not, inside their period, and contradict no confirmed record
- *    without an answer.
+ *    a vendor, date or amount, the line's own re-read (`reread_is_a_finding`, #984).
  * 5. `schema`: a product-shaped workspace may name a document only by a spelling its staging
  *    carried; where originals are staged, a booked row names its inbox path
  *    (`source_file_not_inbox_path`, #1558).
@@ -155,13 +153,10 @@ import {
   findingMessageProblem,
   ledgerChangeValueProblem,
   ledgerItemShapeProblem,
-  urlIdentifierReason,
   vehicleDescriptionProblem,
   vehicleFieldProblem,
   vehicleUseMilesProblem,
   vehiclesUsedTogetherProblem,
-  webValueAnchorProblem,
-  webValueUnitProblem,
 } from '../write-shapes';
 import {
   placesNamed,
@@ -179,6 +174,8 @@ import { policyFilePhrases } from '../policy-file';
 import { bannedPolicyPhrases, lineCarriesIndividualTin } from '../scan';
 import { ASSET_KINDS, assetKindOf } from '../capital-costs';
 import { VEHICLE_METHODS } from '../vehicle-methods';
+import { tripComparisons } from '../abacus/trips';
+import { text } from '../abacus/values';
 import { vehiclePlaces } from '../abacus/vehicles';
 import { VEHICLE_COUNT_FIELDS, VEHICLE_COUNT_MAX } from '../effects';
 import { recordedEquipmentShareOf } from '../profile-facts';
@@ -186,6 +183,7 @@ import { waitingLineIds } from '../waiting-lines';
 import { reviewModeOf } from '../review-mode';
 import {
   assetRegisterAnswersOf,
+  loadProfile,
   matchBusinessUseShares,
   matchRecordedAssetFact,
   registerAnswersFor,
@@ -229,17 +227,6 @@ import {
   moneyFigureClasses,
   scanForIdentifiers,
 } from '@bookette/identifier-scan';
-import {
-  foldValueKey,
-  parsePeriod,
-  parseValueKey,
-  periodCovers,
-  periodsOverlap,
-  type Period,
-  readWebValues,
-  rulesIndex,
-  sameCitation,
-} from '../web_values';
 
 // The keys SKILL.md steps 2 and 3 document for these two files; skill-doc.spec.ts compares the
 // step-2 example entry's keys to DOCUMENT_KEYS.
@@ -288,16 +275,6 @@ const CHANGEABLE_FIELDS = [
 ];
 const BASELINE_FIELDS = ['amount', 'date', 'vendor', 'source_file'];
 
-export const WEB_VALUE_KEYS = [
-  'key',
-  'url',
-  'fetched_at',
-  'quoted_text',
-  'value',
-  'effective_period',
-  'applies_to',
-  'answer_keys',
-];
 // The confirmed item digest: enough to detect a cross-batch duplicate. It carries the row's
 // schedule (C, E, K1, or null when unassigned) and whether a trip or vehicle ties it, both derived
 // from Postgres (issue #680), so a move onto another schedule is visible to the sandbox, and its
@@ -615,7 +592,7 @@ function strOrNull(value: unknown): string | null {
 
 /**
  * The per-entry contract for an out/donations.json listing: each entry an object carrying
- * the documented fields, the way the ledger's and web values' per-item contracts report.
+ * the documented fields, the way the ledger's per-item contract reports.
  * An absent file stays optional; a present one must be a list.
  */
 function donationsProblems(out: string): Problem[] {
@@ -2370,6 +2347,63 @@ function vehicleSplitFindingProblems(workspace: string, skillDir: string): Probl
   ];
 }
 
+/** The typed code a run is refused with when a trip the rules data cannot rate has fewer
+ *  `missing_rules_data` findings citing it than locations it cannot rate (SKILL.md rule 8). */
+export const MISSING_RATE_FINDING = 'missing_rate_finding';
+
+/**
+ * A location the rules data cannot rate is the accountant's open item (SKILL.md rule 8,
+ * `reference/steps/6-build.md`): while the build prints a `missing_rate` row for a trip,
+ * findings.json must carry one `missing_rules_data` finding citing `trip:<key>` per location the
+ * row holds, so at least that many. The rows are recomputed by Abacus's own trip comparison from
+ * the profile the build reads and the staged per-diem table, never the possibly stale
+ * out/books.json; a per-diem table that does not load is the build's own failure, so nothing is
+ * asked of it here. The findings are counted by their kind and cite, the anchors code stages; a
+ * message is never read. The refusal names the trip key only, never a location, which is
+ * model-written profile text.
+ */
+function missingRateFindingProblems(
+  workspace: string,
+  skillDir: string,
+  rulesDir: string,
+): Problem[] {
+  const profile = loadProfile(workspace, skillDir);
+  if (profile === null) return [];
+  const trips = new Map(
+    listOf(profile.trips)
+      .map(recordOf)
+      .filter((trip): trip is Json => trip !== null)
+      .map((trip) => [text(trip.key), trip]),
+  );
+  const perDiem = recordOf(loadJson(join(rulesDir, 'per_diem.json')));
+  if (perDiem === null) return [];
+  const { rows } = tripComparisons({
+    trips,
+    perDiem,
+    mealsByTrip: new Map(),
+    usdByMeal: new Map(),
+  });
+  const citing = new Map<string, number>();
+  for (const raw of listOf(loadJson(join(workspace, 'out', 'findings.json')))) {
+    const finding = recordOf(raw);
+    if (finding?.kind !== 'missing_rules_data') continue;
+    for (const cite of new Set(stringList(finding.cites))) {
+      citing.set(cite, (citing.get(cite) ?? 0) + 1);
+    }
+  }
+  return rows.flatMap((row) => {
+    const trip = text(row.trip);
+    const locations = stringList(row.missing_rates).length;
+    if (locations === 0 || (citing.get(`trip:${trip}`) ?? 0) >= locations) return [];
+    return [
+      problem(
+        'schema',
+        `${MISSING_RATE_FINDING}: the rules data cannot rate every location of trip ${trip}, so findings.json must carry a missing_rules_data finding citing trip:${trip} for each location it cannot rate`,
+      ),
+    ];
+  });
+}
+
 /** The shape problems of one use's `miles` list against the mileage rules file's bands. */
 function milesBandProblems(
   name: string,
@@ -2764,18 +2798,6 @@ function heldDigestIds(workspace: string): Set<string> {
     if (id !== null) ids.add(id);
   }
   return ids;
-}
-
-/** The keys of the staged answers whose person chose an offered option, for the web-values arm: a
- *  confirmed web value's one-writer rule keys on the answer alone (ADR 0030 item on web values),
- *  with no cited-line or effect-field test - those are the ledger change arm's own strictness. An
- *  answer the person typed in their own words arms nothing (ADR 0104 item 4), so it is not here. */
-export function optionAnsweredKeysOf(workspace: string): Set<string> {
-  const keys = new Set<string>();
-  for (const [key, staged] of answersOf(workspace)) {
-    if (optionEffectOf(staged) !== null) keys.add(key);
-  }
-  return keys;
 }
 
 /** The person's own words when they typed the answer: a string `text` and no string
@@ -4151,271 +4173,6 @@ function scheduleMoveProblems(workspace: string, rules: YearRules): Problem[] {
         ),
       );
     }
-  }
-  return problems;
-}
-
-/** A date span: earliest start through latest end, as ISO days. */
-type Span = { from: string; to: string };
-
-/**
- * The spans applies_to references name, resolvable from out/: a trip's
- * earliest segment start through its latest segment end, or a ledger item's
- * date. Anything else - an unknown key shape, a trip or id out/ does not
- * carry - is absent from the maps and is not checked. Built once per gate
- * run, not once per reference.
- */
-function appliesSpans(workspace: string): { trips: Map<string, Span>; ledger: Map<string, Span> } {
-  const trips = new Map<string, Span>();
-  const profile = loadJson(join(workspace, 'out', 'profile.resolved.json'));
-  if (profile !== null && typeof profile === 'object' && !Array.isArray(profile)) {
-    const list = (profile as Json).trips;
-    if (Array.isArray(list)) {
-      for (const raw of list) {
-        if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
-        const trip = raw as Json;
-        if (typeof trip.key !== 'string' || !Array.isArray(trip.segments)) continue;
-        const starts: string[] = [];
-        const ends: string[] = [];
-        for (const segment of trip.segments) {
-          if (typeof segment !== 'object' || segment === null || Array.isArray(segment)) continue;
-          const start = strOrNull((segment as Json).start);
-          const end = strOrNull((segment as Json).end);
-          if (start !== null && isValidDay(start)) starts.push(start);
-          if (end !== null && isValidDay(end)) ends.push(end);
-        }
-        starts.sort();
-        ends.sort();
-        const from = starts[0];
-        const to = ends[ends.length - 1];
-        if (from !== undefined && to !== undefined) trips.set(trip.key, { from, to });
-      }
-    }
-  }
-  const ledger = new Map<string, Span>();
-  const items = loadJson(join(workspace, 'out', REQUIRED_LEDGER));
-  if (Array.isArray(items)) {
-    for (const raw of items) {
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
-      const item = raw as Json;
-      const id = strOrNull(item.id);
-      const date = strOrNull(item.date);
-      if (id === null || date === null || !isValidDay(date)) continue;
-      ledger.set(id, { from: date, to: date });
-    }
-  }
-  return { trips, ledger };
-}
-
-function webValuesProblems(
-  workspace: string,
-  rulesDir: string,
-  rulesCovered: (key: string) => boolean,
-): Problem[] {
-  const out = join(workspace, 'out');
-  const path = join(out, 'web_values.json');
-  if (!existsSync(path)) return [];
-  const value = loadJson(path);
-  if (!Array.isArray(value)) {
-    return [
-      problem(
-        'schema',
-        `web_values.json must be a JSON list${value === null ? ', not valid JSON' : `, got ${typeName(value)}`}`,
-      ),
-    ];
-  }
-  const problems: Problem[] = [];
-  const entries: [number, Json][] = [];
-  for (const [index, raw] of value.entries()) {
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-      problems.push(problem('schema', `web_values.json item ${String(index)} must be an object`));
-      continue;
-    }
-    const entry = raw as Json;
-    const missing = WEB_VALUE_KEYS.filter((key) => !(key in entry));
-    if (missing.length > 0) {
-      problems.push(
-        problem(
-          'schema',
-          `web_values.json item ${String(index)} is missing keys: ${missing.join(', ')}`,
-        ),
-      );
-      continue;
-    }
-    entries.push([index, entry]);
-  }
-
-  const confirmedValues = readWebValues(join(workspace, 'confirmed', 'web_values.json'));
-  const answers = optionAnsweredKeysOf(workspace);
-  const spans = appliesSpans(workspace);
-  const flagged = new Set<number>();
-  // Abacus resolves a key case-insensitively and takes the first matching
-  // entry, so two entries of one folded key with overlapping periods and
-  // different citations leave the value it uses to search order. The same rule
-  // as the stickiness check below; named by index only.
-  const byFoldedKey = new Map<string, [number, Json, Period][]>();
-  for (const [index, entry] of entries) {
-    const entryKey = strOrNull(entry.key);
-    const entryPeriod = parsePeriod(entry.effective_period);
-    if (entryKey === null || entryPeriod === null) continue;
-    const folded = foldValueKey(entryKey);
-    const group = byFoldedKey.get(folded) ?? [];
-    for (const [earlier, earlierEntry, earlierPeriod] of group) {
-      if (periodsOverlap(earlierPeriod, entryPeriod) && !sameCitation(earlierEntry, entry)) {
-        problems.push(
-          problem(
-            'invariant',
-            `web_values.json items ${String(earlier)} and ${String(index)} record one key for overlapping periods with different citations`,
-          ),
-        );
-      }
-    }
-    group.push([index, entry, entryPeriod]);
-    byFoldedKey.set(folded, group);
-  }
-  for (const [index, entry] of entries) {
-    // Field-level schema: the citation must be well formed before any
-    // contract question about it is worth asking.
-    const name = `web_values.json item ${String(index)}`;
-    const key = strOrNull(entry.key);
-    const parsedKey = key === null ? null : parseValueKey(key);
-    if (parsedKey === null) {
-      problems.push(
-        problem(
-          'schema',
-          `${name} has a key that is not a rules address; write it as plain dotted names, per_diem.oconus_mie.locations.Taipei.mie`,
-        ),
-      );
-    } else if (!existsSync(join(rulesDir, parsedKey.file))) {
-      problems.push(problem('schema', `${name} names a rules file the rules data does not carry`));
-    } else if (rulesCovered(key ?? '')) {
-      problems.push(
-        problem(
-          'invariant',
-          `${name} addresses a key the rules data already carries; rules win, so nothing is recorded for it`,
-        ),
-      );
-    }
-    const url = strOrNull(entry.url);
-    let parsedUrl: URL | null = null;
-    if (url === null) {
-      problems.push(problem('schema', `${name} url must be a string`));
-    } else {
-      try {
-        parsedUrl = new URL(url);
-      } catch {
-        parsedUrl = null;
-      }
-      if (parsedUrl === null || parsedUrl.protocol !== 'https:') {
-        problems.push(problem('schema', `${name} url must be an https URL`));
-      } else if (!parsedUrl.hostname.endsWith('.gov')) {
-        problems.push(problem('schema', `${name} url host must end in .gov`));
-      }
-    }
-    const fetchedAt = strOrNull(entry.fetched_at);
-    if (
-      fetchedAt === null ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(fetchedAt) ||
-      Number.isNaN(Date.parse(fetchedAt))
-    ) {
-      problems.push(problem('schema', `${name} fetched_at must be an ISO-8601 timestamp`));
-    }
-    const quoted = entry.quoted_text;
-    if (typeof quoted !== 'string' || quoted.trim().length === 0) {
-      problems.push(problem('schema', `${name} quoted_text must be a non-empty string`));
-    } else if (quoted.length >= 2000) {
-      problems.push(problem('schema', `${name} quoted_text must stay under 2000 characters`));
-    }
-    if (typeof entry.value !== 'string' || !/^[+-]?\d+(\.\d{1,12})?$/.test(entry.value)) {
-      problems.push(problem('schema', `${name} value must be a decimal string`));
-    }
-    const period = parsePeriod(entry.effective_period);
-    if (period === null) {
-      problems.push(
-        problem('schema', `${name} effective_period must be {from, to?} with ISO days`),
-      );
-    }
-    if (
-      !Array.isArray(entry.applies_to) ||
-      entry.applies_to.some((ref) => typeof ref !== 'string')
-    ) {
-      problems.push(
-        problem('schema', `${name} applies_to must be a list of trip or ledger references`),
-      );
-    }
-    if (
-      !Array.isArray(entry.answer_keys) ||
-      entry.answer_keys.some((ref) => typeof ref !== 'string')
-    ) {
-      problems.push(problem('schema', `${name} answer_keys must be a list of answer keys`));
-    }
-
-    // The period the source states must actually cover the whole span of
-    // what the entry applies to, where out/ resolves the reference - the
-    // same whole-span rule the builder resolves rates by; unresolved
-    // references are not checked.
-    if (period !== null && Array.isArray(entry.applies_to)) {
-      for (const [refIndex, ref] of entry.applies_to.entries()) {
-        if (typeof ref !== 'string') continue;
-        const span = ref.startsWith('trip:')
-          ? spans.trips.get(ref.slice(5))
-          : spans.ledger.get(ref);
-        if (
-          span === undefined ||
-          (periodCovers(period, span.from) && periodCovers(period, span.to))
-        )
-          continue;
-        problems.push(
-          problem(
-            'invariant',
-            `${name} effective period does not cover applies_to item ${String(refIndex)}`,
-          ),
-        );
-      }
-    }
-
-    // Stickiness: a confirmed value is reused verbatim - fetched_at is
-    // inherently per-run and answer_keys carry the one way to change it - so
-    // every other field must match the confirmed record.
-    if (parsedKey !== null && period !== null) {
-      for (const confirmed of confirmedValues) {
-        if (
-          typeof confirmed.key !== 'string' ||
-          key === null ||
-          foldValueKey(confirmed.key) !== foldValueKey(key)
-        )
-          continue;
-        const confirmedPeriod = parsePeriod(confirmed.effective_period);
-        if (confirmedPeriod === null || !periodsOverlap(period, confirmedPeriod)) continue;
-        if (sameCitation(confirmed, entry)) break;
-        const armed =
-          Array.isArray(entry.answer_keys) &&
-          entry.answer_keys.some((ref) => typeof ref === 'string' && answers.has(ref));
-        if (armed) break;
-        if (!flagged.has(index)) {
-          flagged.add(index);
-          problems.push(
-            problem(
-              'invariant',
-              `${name} contradicts the confirmed record for its key and period; only an answer key may change a confirmed value`,
-            ),
-          );
-        }
-        break;
-      }
-    }
-
-    // A confirmed value restated as it was recorded is not judged again: only an answer key may
-    // change it, so a refusal here could not be met.
-    const restated = confirmedValues.some(
-      (confirmed) =>
-        typeof confirmed.key === 'string' &&
-        key !== null &&
-        foldValueKey(confirmed.key) === foldValueKey(key) &&
-        sameCitation(confirmed, entry),
-    );
-    const unitProblem = restated ? null : webValueUnitProblem(rulesDir, entry);
-    if (unitProblem !== null) problems.push(problem('invariant', `${name} ${unitProblem}`));
   }
   return problems;
 }
@@ -7406,12 +7163,11 @@ function typedPlacementProblems(workspace: string): Problem[] {
 /**
  * Text-answered keys arm nothing (G10, ADR 0104 item 4): an answer the person typed in their own
  * words is data about their books and never an instruction, so no ledger item, ledger change,
- * profile entity, asset, trip or vehicle, and no web value, may name one as the answer it relied
- * on. Two exceptions: a property's purchase a typed `purchase` answer states in full, which the
- * entity's asset names (decision record 0161, `recordsTypedPurchase`), and a ledger addition booked
- * on the one place a typed `placement` answer names, a place a register answer created
- * (decision record 0167, `typedPlacementsOf`). Messages name the file and the index, never the
- * key's answer.
+ * profile entity, asset, trip or vehicle may name one as the answer it relied on. Two exceptions: a
+ * property's purchase a typed `purchase` answer states in full, which the entity's asset names
+ * (decision record 0161, `recordsTypedPurchase`), and a ledger addition booked on the one place a
+ * typed `placement` answer names, a place a register answer created (decision record 0167,
+ * `typedPlacementsOf`). Messages name the file and the index, never the key's answer.
  */
 function textAnswerArmProblems(workspace: string, skillDir: string): Problem[] {
   const typed = textAnsweredKeysOf(workspace);
@@ -7441,11 +7197,6 @@ function textAnswerArmProblems(workspace: string, skillDir: string): Problem[] {
     const key = entry.answer_key;
     if (typeof key === 'string' && typed.has(key)) {
       problems.push(problem('invariant', message(`ledger_changes.json entry ${String(index)}`)));
-    }
-  }
-  for (const [index, entry] of objects(loadJson(join(out, 'web_values.json'))).entries()) {
-    if (namesTyped(entry.answer_keys) || namesTyped([entry.answer_key])) {
-      problems.push(problem('invariant', message(`web_values.json item ${String(index)}`)));
     }
   }
   const profile = loadJson(join(out, 'profile.resolved.json'));
@@ -8122,13 +7873,13 @@ function modelTextProblems(workspace: string, skillDir: string): Problem[] {
       const path = `/out/findings.json/${String(index)}/message`;
       scan(message, path);
       // Every number a person reads comes from Abacus (invariant 5): a finding names its item and
-      // leaves the amounts to the cited lines and books.json. Questions stay with 15.10.
+      // leaves the amounts to the cited lines and the books. Questions stay with 15.10.
       const figureClasses = moneyFigureClasses(message);
       if (figureClasses.length > 0) {
         problems.push(
           problem(
             'policy',
-            `${path} carries a money figure (${figureClasses.join(', ')}); name the item and leave its amounts to the cited lines and books.json`,
+            `${path} carries a money figure (${figureClasses.join(', ')}); name the item and leave its amounts to the cited lines and the books`,
           ),
         );
       }
@@ -8320,14 +8071,13 @@ function recordOf(value: unknown): Json | null {
  * references, date, amount and (a line's) vendor; a ledger change's `to` but for a source_file,
  * date, amount or vendor change; a document's notes; a finding's keys beyond its kind, cites and
  * the message the scan above already reads; and every string of the resolved profile but its
- * services notes (scanned above) and its entities' names and payers. An object key the run chose
- * is scanned too, and walked as `*` (walkStrings). A violation is `policy`, named by file, index
- * (and a ledger line's code-assigned id) and field, never by the word. Left out on purpose: a name
+ * services notes (scanned above) and its entities' names and payers. An object key the run chose is
+ * scanned too, and walked as `*` (walkStrings). A violation is `policy`, named by file, index (and
+ * a ledger line's code-assigned id) and field, never by the word. Left out on purpose: a name
  * copied as the document prints it (LEDGER_UNWORDED_KEYS above); a document's reading fields, which
- * transcribe the document's own printed labels; a web value's `quoted_text`, which must be the
- * source's own sentence verbatim; and, in the resolved profile, a string the staged profile.json
- * carries exactly and at the same address (walkAddressed), which is the person's own wording (or
- * a past run's, gated when it landed) that the run must carry forward unchanged.
+ * transcribe the document's own printed labels; and, in the resolved profile, a string the staged
+ * profile.json carries exactly and at the same address (walkAddressed), which is the person's own
+ * wording (or a past run's, gated when it landed) that the run must carry forward unchanged.
  */
 function keptWordingProblems(workspace: string, banned: readonly RegExp[]): Problem[] {
   const problems: Problem[] = [];
@@ -8438,46 +8188,6 @@ function keptWordingProblems(workspace: string, banned: readonly RegExp[]): Prob
         if (!staged.has(`${address}\0key\0${key}`)) scanKey(key, path);
       },
     );
-  }
-  return problems;
-}
-
-/**
- * Every `applies_to` reference of the form `trip:<key>` must name a trip in `out/profile.resolved.json`
- * (0019 item 7 closing the S.1 trip-key residual). The reference is checked for presence, not for a
- * segment span: a trip whose dates are not valid days is still a trip.
- */
-function tripReferenceProblems(workspace: string): Problem[] {
-  const values = loadJson(join(workspace, 'out', 'web_values.json'));
-  if (!Array.isArray(values)) return [];
-  const profile = loadJson(join(workspace, 'out', 'profile.resolved.json'));
-  const tripKeys = new Set<string>();
-  if (profile !== null && typeof profile === 'object' && !Array.isArray(profile)) {
-    const trips = (profile as Json).trips;
-    if (Array.isArray(trips)) {
-      for (const trip of trips) {
-        if (typeof trip !== 'object' || trip === null || Array.isArray(trip)) continue;
-        const key = strOrNull((trip as Json).key);
-        if (key !== null) tripKeys.add(key);
-      }
-    }
-  }
-  const problems: Problem[] = [];
-  for (const [index, raw] of values.entries()) {
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
-    const applies = (raw as Json).applies_to;
-    if (!Array.isArray(applies)) continue;
-    for (const ref of applies) {
-      if (typeof ref !== 'string' || !ref.startsWith('trip:')) continue;
-      if (!tripKeys.has(ref.slice('trip:'.length))) {
-        problems.push(
-          problem(
-            'invariant',
-            `web_values.json item ${String(index)} applies_to names a trip profile.resolved.json does not carry`,
-          ),
-        );
-      }
-    }
   }
   return problems;
 }
@@ -10954,9 +10664,9 @@ function typedReadingProblems(workspace: string): Problem[] {
 /**
  * The shapes the importer's writes hold, judged here by the same functions (`write-shapes.ts`) so
  * the agent's build refuses what the import would: the entity entries' day counts, services note
- * and parcels, the vehicle entries' first business use and carried depreciation, the findings' text,
- * every ledger id a finding or question cites, and each web value's saved page and url. Every
- * sentence names the file, the entry and the rule, never a value.
+ * and parcels, the vehicle entries' first business use and carried depreciation, the findings'
+ * text, and every ledger id a finding or question cites. Every sentence names the file, the entry
+ * and the rule, never a value.
  */
 function writeShapeProblems(
   workspace: string,
@@ -11068,19 +10778,6 @@ function writeShapeProblems(
       }
     }
   }
-  const webValues = listOf('web_values.json');
-  for (const [index, entry] of webValues) {
-    const rule = webValueAnchorProblem(out, entry);
-    if (rule !== null)
-      problems.push(problem('invariant', `web_values.json entry ${String(index)} ${rule}`));
-  }
-  for (const [index, entry] of webValues) {
-    const url = strOrNull(entry.url);
-    const reason = url === null ? null : urlIdentifierReason(url);
-    if (reason !== null) {
-      problems.push(problem('identifier', `web_values.json entry ${String(index)} url ${reason}`));
-    }
-  }
   return problems;
 }
 
@@ -11119,7 +10816,6 @@ export function checkOutputs(
   for (const match of sourceFileSpellingProblems(workspace)) problems.push(match);
   for (const match of questionProblems(workspace, skillDir, rules)) problems.push(match);
   for (const match of modelTextProblems(workspace, skillDir)) problems.push(match);
-  for (const match of tripReferenceProblems(workspace)) problems.push(match);
   for (const match of tripGateProblems(workspace, answersOf(workspace))) problems.push(match);
   for (const match of ledgerLineTableProblems(workspace, rules)) problems.push(match);
   for (const match of hintEntityProblems(workspace)) problems.push(match);
@@ -11151,12 +10847,14 @@ export function checkOutputs(
   for (const match of homeCostsProblems(workspace, rules)) problems.push(match);
   for (const match of homeOfficeOpenItemProblems(workspace, skillDir)) problems.push(match);
   for (const match of vehicleSplitFindingProblems(workspace, skillDir)) problems.push(match);
+  for (const match of missingRateFindingProblems(workspace, skillDir, rules.dir)) {
+    problems.push(match);
+  }
   for (const match of purchaseLandValueProblems(workspace)) problems.push(match);
   for (const match of purchaseBasisReadingProblems(workspace, skillDir)) problems.push(match);
   for (const match of textAnswerArmProblems(workspace, skillDir)) problems.push(match);
   for (const match of typedPurchaseReaskedProblems(workspace, skillDir)) problems.push(match);
   for (const match of typedPlacementProblems(workspace)) problems.push(match);
-  const rulesCovered = rulesIndex(rules.dir);
   for (const match of confirmedProblems(workspace)) problems.push(match);
   for (const match of incrementalLedgerProblems(workspace, knownIds)) problems.push(match);
   for (const match of assignedIdProblems(workspace, knownIds)) problems.push(match);
@@ -11164,7 +10862,6 @@ export function checkOutputs(
   for (const match of profileScheduleProblems(workspace)) problems.push(match);
   for (const match of unstagedEntityProblems(workspace)) problems.push(match);
   for (const match of scheduleMoveProblems(workspace, rules)) problems.push(match);
-  for (const match of webValuesProblems(workspace, rules.dir, rulesCovered)) problems.push(match);
   for (const match of writeShapeProblems(workspace, skillDir, knownIds)) problems.push(match);
   // Last, so a NUL a gate above already names (a question prompt, as schema) keeps its code first.
   for (const match of nulProblems(workspace)) problems.push(match);

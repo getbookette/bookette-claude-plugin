@@ -18,7 +18,6 @@ import { renderMarkdown } from '../abacus/render';
 import type { Json } from '../abacus/values';
 import type { Dec } from '../money';
 import { requireRulesYear } from '../rules-year';
-import { readWebValues, rulesIndex } from '../web_values';
 import { loadCapitalCostRules } from './capital_costs';
 import { readFxSnapshotBeside, toUsd } from './fx';
 import { homeOfficeReadings, readHomeCosts } from './home_office';
@@ -68,12 +67,6 @@ export function readAbacusInputs(workspace: string, skillDir: string): AbacusInp
   const rentalUseRules = readJson(join(rules, 'rental_use.json')) as Json;
   const capitalCostRules = loadCapitalCostRules(rules);
 
-  // The web-value arm of per-diem resolution reads the run's own records first, then the
-  // confirmed citations; a key the rules file already carries is ignored.
-  const rulesCovered = rulesIndex(rules);
-  const outValues = readWebValues(join(out, 'web_values.json'));
-  const confirmedValues = readWebValues(join(workspace, 'confirmed', 'web_values.json'));
-
   // The home office (issue #661): both readings, computed by the one function check_outputs also
   // calls; no answer is read, because no answer chooses a method (issue #1080).
   const homeOffice = homeOfficeReadings(
@@ -96,9 +89,6 @@ export function readAbacusInputs(workspace: string, skillDir: string): AbacusInp
     mileageRules,
     rentalUseRules,
     capitalCostRules,
-    outValues,
-    confirmedValues,
-    rulesCovered,
     homeOffice,
     equipmentShares: recordedEquipmentListsOf(workspace),
     convert: (currency: string, day: string, amount: Dec) =>

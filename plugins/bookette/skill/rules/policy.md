@@ -13,7 +13,7 @@ Record the facts and both results, then add a finding for the accountant:
 
 | Choice                                    | What to record                                                                                                                                                                  |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Per diem M&IE vs actual meal receipts     | Both totals per trip (the totals are in books.json; the finding names the trip), each with the 50% meal limit shown                                                             |
+| Per diem M&IE vs actual meal receipts     | Both totals per trip (the totals are in the books; the finding names the trip), each with the 50% meal limit shown                                                              |
 | Standard mileage vs actual vehicle cost   | Both, plus first-year election facts                                                                                                                                            |
 | A vehicle's costs between its places      | Each place's miles beside the vehicle's total, commuting and personal miles; no share is booked on a schedule line, and the split by miles is a convention for the accountant   |
 | Capital improvement vs repair             | The facts; tag `capital` or `repair` only when the document says so, otherwise ask; the build shows a tagged line both ways (expensed as a repair, capitalized and depreciated) |

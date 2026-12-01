@@ -65,3 +65,21 @@ export const EXPENSE_LIMITS = [
 ] as const;
 
 export type ExpenseLimit = (typeof EXPENSE_LIMITS)[number];
+
+/**
+ * A personal-property class in plain words: `5_year_property` reads "5-year property", and any
+ * other class the rules data lists reads as its token with spaces. The report, `books.md` and
+ * the workbook all print the class through this, so the three agree and none shows the token.
+ */
+export function personalPropertyClassWords(assetClass: string): string {
+  const years = /^(\d+)_year_property$/.exec(assetClass)?.[1];
+  return years === undefined ? assetClass.replaceAll('_', ' ') : `${years}-year property`;
+}
+
+/**
+ * What an inputs-only register row of a personal-property class says in place of figures: its
+ * class and that the method is the accountant's, never "no rule" (ADR 0105 item 9).
+ */
+export function personalPropertyWords(assetClass: string): string {
+  return `${personalPropertyClassWords(assetClass)}; the method is your accountant's choice`;
+}

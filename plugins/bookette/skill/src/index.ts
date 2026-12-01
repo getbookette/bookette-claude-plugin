@@ -9,9 +9,7 @@ export {
   inboxNamesOf,
   LEDGER_KEYS,
   LEDGER_OPTIONAL_KEYS,
-  optionAnsweredKeysOf,
   scheduleCrossings,
-  WEB_VALUE_KEYS,
 } from './scripts/check_outputs';
 export { EXPORT_ROW_DISPOSITIONS, EXPORT_ROW_WINDOW_DAYS, EXPORT_ROWS_FILE } from './export-rows';
 // The sentence a question with no usable prompt is asked in, on every surface that lists it.
@@ -20,8 +18,6 @@ export type { ExportRowDisposition } from './export-rows';
 export { exportTableOf, parseCsv, readExportTable } from './export-table';
 export type { ExportTable, TableProblem, TableRow } from './export-table';
 export { sameDocument } from './scripts/inventory';
-export { mergeWebValues } from './web_values';
-export type { WebValueMerge } from './web_values';
 export type { CheckResult, Problem, ProblemCode, StagedAnswer } from './scripts/check_outputs';
 export { answersOf, laterWordCites, unplacesPlacement } from './scripts/check_outputs';
 export {

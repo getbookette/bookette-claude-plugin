@@ -2,7 +2,7 @@
  * What a build shows: books.md, rendered from the result exactly as books.json carries it, and the
  * rows `pipeline build` prints for the agent to act on. Both read the result alone.
  */
-import { EQUIPMENT_SHARE_LIMIT } from '../capital-costs';
+import { EQUIPMENT_SHARE_LIMIT, personalPropertyWords } from '../capital-costs';
 import { equipmentShareNote } from '../header-facts';
 import { fmtCents } from '../money';
 import type { BooksResult } from './compose';
@@ -17,13 +17,17 @@ import {
 import { asArray, asObject, intOrNull, named, strOrNull, text, type Json } from './values';
 
 /**
- * The rows of a build the agent must act on with a finding, a question or a web lookup (issue
+ * The rows of a build the agent must act on with a finding or a question (issue
  * #910), so `pipeline build` prints them and the agent never reads out/books.json back. Each row
  * is read off the result exactly as it is written to out/books.json and carries only the keys and
  * figures its finding or question needs:
  *
  * - `missing_rules_data`: a depreciation row with `computed: false`, and why (no class, or no rule
  *   for its class).
+ * - `personal_property`: a `computed: false` row whose class the rules data lists as personal
+ *   property, with that class: its method is the accountant's, never a missing rule, and step 6
+ *   asks for a `note` (ADR 0105 item 9). UNVERIFIED: no check enforces the kind the agent
+ *   writes for it; no code anchor ties a finding to a register asset.
  * - `prior_accumulated_mismatch`: a computed depreciation row carrying
  *   `recorded_prior_accumulated_cents`, beside the schedule's own `prior_accumulated_cents`. A
  *   rule-less row lists a recorded carryforward among its inputs with nothing to compare it to,
@@ -32,7 +36,8 @@ import { asArray, asObject, intOrNull, named, strOrNull, text, type Json } from 
  *   missing — the condition check_outputs requires a missing_receipt finding under.
  * - `rental_use`: every rental-day analysis row, with the day counts its fair_rental_days or
  *   personal_use finding names and whether a services note is recorded.
- * - `missing_rate`: a trip whose per-diem comparison lacks a rate, with the locations to look up.
+ * - `missing_rate`: a trip whose per-diem comparison lacks a rate, with the locations the rules
+ *   data cannot rate.
  * - `method_comparison`: the home-office row when it carries both readings (issue #1080) — the
  *   condition check_outputs requires a method_comparison finding under, since the method is the
  *   accountant's and no question asks it — and every improvement-or-repair row (its ledger line)
@@ -46,6 +51,7 @@ import { asArray, asObject, intOrNull, named, strOrNull, text, type Json } from 
  */
 export type ActionRow =
   | { kind: 'missing_rules_data'; entity: string; asset: string | null; reason: string }
+  | { kind: 'personal_property'; entity: string; asset: string | null; class: string }
   | {
       kind: 'prior_accumulated_mismatch';
       entity: string;
@@ -102,17 +108,16 @@ export function actionRows(result: BooksResult): ActionRow[] {
     if (row.computed === false && compared.has(index)) continue;
     if (row.computed === false) {
       const assetClass = strOrNull(row['class']);
-      rows.push({
-        kind: 'missing_rules_data',
-        entity,
-        asset,
-        reason:
-          assetClass === null
-            ? 'no class'
-            : row.personal_property === true
-              ? `class ${assetClass} is personal property the register books nothing for`
-              : `no rule for class ${assetClass}`,
-      });
+      if (row.personal_property === true && assetClass !== null) {
+        rows.push({ kind: 'personal_property', entity, asset, class: assetClass });
+      } else {
+        rows.push({
+          kind: 'missing_rules_data',
+          entity,
+          asset,
+          reason: assetClass === null ? 'no class' : `no rule for class ${assetClass}`,
+        });
+      }
     } else if (typeof row.recorded_prior_accumulated_cents === 'number') {
       rows.push({
         kind: 'prior_accumulated_mismatch',
@@ -243,7 +248,7 @@ export function renderMarkdown(result: BooksResult): string {
     for (const d of depreciation) {
       if (d.computed === false) {
         lines.push(
-          `| ${text(d.entity)} | ${text(d.asset)} | - | - | - | ${d.personal_property === true ? `not booked: class ${named(d['class'])} is personal property` : `not computed: no rule for class ${named(d['class'])}`} (basis ${text(d.cost_basis)}, placed ${text(d.placed_in_service)}) |`,
+          `| ${text(d.entity)} | ${text(d.asset)} | - | - | - | ${d.personal_property === true ? `not booked: ${personalPropertyWords(text(d['class']))}` : `not computed: no rule for class ${named(d['class'])}`} (basis ${text(d.cost_basis)}, placed ${text(d.placed_in_service)}) |`,
         );
         continue;
       }
@@ -295,11 +300,9 @@ export function renderMarkdown(result: BooksResult): string {
       '|---|---|---|---|---|---|',
     );
     for (const trip of trips) {
-      const source = trip.per_diem_source as { url?: unknown } | undefined;
-      const cited = typeof source?.url === 'string' ? ` (per diem from ${source.url})` : '';
       const complete =
         trip.per_diem_complete === true
-          ? `yes${cited}`
+          ? 'yes'
           : `missing ${(trip.missing_rates as string[]).join(', ')}`;
       const perDiem = (value: unknown): string =>
         trip.per_diem_applies === false ? DAY_TRIP_PER_DIEM : text(value);

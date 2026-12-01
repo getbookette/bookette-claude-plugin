@@ -10,7 +10,11 @@
  * already in the file are never re-dated.
  */
 import { isValidDay } from '../dates';
-import { foldValueKey } from '../web_values';
+
+/** A location key as every comparison here sees it: the rules data's own spelling, case folded. */
+function foldValueKey(key: string): string {
+  return key.toLowerCase();
+}
 
 /** One location's rate at one effective window, ready to insert into `oconus_mie`. */
 export interface OconusRecord {

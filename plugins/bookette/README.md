@@ -1,8 +1,8 @@
 # Bookette
 
-Bookette keeps Schedule C and E books for 1099 workers, landlords and short-term rental hosts.
-Drop in a tax year's receipts, bank and card statements, 1099s and K-1s, and get books with
-Schedule C and Schedule E categories, ready for your accountant.
+Bookette keeps Schedule C and E books for freelancers and contractors, landlords and
+short-term rental hosts. Drop in a tax year's receipts, bank and card statements, 1099s and K-1s,
+and get books with Schedule C and Schedule E categories, ready for your accountant.
 
 Try asking:
 

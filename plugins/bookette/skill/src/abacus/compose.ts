@@ -61,11 +61,6 @@ export interface AbacusInputs {
   readonly mileageRules: Json;
   readonly rentalUseRules: Json;
   readonly capitalCostRules: CapitalCostRules;
-  /** out/web_values.json's and confirmed/web_values.json's entries. */
-  readonly outValues: readonly Json[];
-  readonly confirmedValues: readonly Json[];
-  /** Whether the staged rules data already carries a web value's key. */
-  readonly rulesCovered: (key: string) => boolean;
   /** Both home-office readings, shown side by side and booked on no line. */
   readonly homeOffice: HomeOfficeResult;
   /** The ledger's own fx path. */
@@ -113,9 +108,6 @@ export function computeBooks(inputs: AbacusInputs): { result: BooksResult; error
   const tripRows = tripComparisons({
     trips,
     perDiem: inputs.perDiem,
-    outValues: inputs.outValues,
-    confirmedValues: inputs.confirmedValues,
-    rulesCovered: inputs.rulesCovered,
     mealsByTrip: placed.mealsByTrip,
     usdByMeal: placed.usdByMeal,
   });

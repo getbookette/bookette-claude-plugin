@@ -6,6 +6,7 @@ The verdict's `actions` rows are what you must act on, once the build passes:
 
 - `missing_rate`: write the `missing_rules_data` finding (step 7) for each location.
 - `method_comparison`, `vehicle_split`, `missing_rules_data` (naming the asset), `prior_accumulated_mismatch` (the books keep the schedule's figure): a finding of that kind (step 7).
+- `personal_property`: a `note` naming the asset and its class in words (`5-year property`), saying the register books nothing for it and the method is the accountant's; never a missing rule.
 - `rental_use`: the `fair_rental_days` finding.
 - `missing_receipt`: a `missing_receipt` finding naming what the regular home office reading lacks.
 

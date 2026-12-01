@@ -113,7 +113,7 @@ export function assignLedgerIds(items: readonly unknown[], knownIds: readonly st
 /**
  * The workspace's ledger with code-assigned ids, written back in the file's own order. Any id the
  * model wrote is overwritten, and every reference to a rewritten id in the run's other files —
- * `findings.json` and `questions.json` `cites`, `web_values.json` `applies_to` — is rewritten too,
+ * `findings.json` and `questions.json` `cites` — is rewritten too,
  * so a reference the model wrote before the assignment step still names the same row. Throws when
  * `out/ledger.json` is absent or not a list; the checker reports the schema problem. Returns the
  * number of ids written.
@@ -142,12 +142,9 @@ export function assignWorkspaceLedger(workspace: string): number {
   return items.length;
 }
 
-/** The list-valued fields on the run's other files that may name a ledger id. */
-const REFERENCE_FIELDS = ['cites', 'applies_to'] as const;
-
-/** Rewrite each `cites`/`applies_to` entry that names a renamed ledger id, in place. */
+/** Rewrite each `cites` entry that names a renamed ledger id, in place. */
 function rewriteLedgerReferences(workspace: string, renamed: ReadonlyMap<string, string>): void {
-  for (const name of ['findings.json', 'questions.json', 'web_values.json']) {
+  for (const name of ['findings.json', 'questions.json']) {
     const path = join(workspace, 'out', name);
     if (!existsSync(path)) continue;
     const value = loadJson(path);
@@ -157,17 +154,15 @@ function rewriteLedgerReferences(workspace: string, renamed: ReadonlyMap<string,
     for (const raw of records) {
       if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
       const record = raw as Json;
-      for (const field of REFERENCE_FIELDS) {
-        const list = record[field];
-        if (!Array.isArray(list)) continue;
-        const entries = list as unknown[];
-        const mapped = entries.map((entry) =>
-          typeof entry === 'string' && renamed.has(entry) ? (renamed.get(entry) ?? entry) : entry,
-        );
-        if (mapped.some((entry, index) => entry !== entries[index])) {
-          record[field] = mapped;
-          changed = true;
-        }
+      const list = record.cites;
+      if (!Array.isArray(list)) continue;
+      const entries = list as unknown[];
+      const mapped = entries.map((entry) =>
+        typeof entry === 'string' && renamed.has(entry) ? (renamed.get(entry) ?? entry) : entry,
+      );
+      if (mapped.some((entry, index) => entry !== entries[index])) {
+        record.cites = mapped;
+        changed = true;
       }
     }
     if (changed) writeFileSync(path, `${JSON.stringify(records, null, 2)}\n`);
